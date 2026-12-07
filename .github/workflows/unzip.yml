@@ -1,0 +1,33 @@
+name: Unzip upload
+on:
+  push:
+    paths: ["*.zip"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip into repo root
+        run: |
+          set -e
+          shopt -s dotglob nullglob
+          zips=(*.zip)
+          if [ ${#zips[@]} -eq 0 ]; then echo "no zip"; exit 0; fi
+          z="${zips[0]}"
+          rm -rf _unzipped && mkdir _unzipped
+          unzip -o -q "$z" -d _unzipped
+          entries=(_unzipped/*)
+          if [ ${#entries[@]} -eq 1 ] && [ -d "${entries[0]}" ]; then src="${entries[0]}"; else src="_unzipped"; fi
+          find "$src" -name .git -type d -prune -exec rm -rf {} +
+          cp -a "$src"/. .
+          rm -rf _unzipped "$z"
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Unzip site upload" || echo "nothing to commit"
+          git push
