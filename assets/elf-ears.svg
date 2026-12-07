@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120" width="400" height="120">
+  <defs>
+    <g id="e">
+      <path d="M96 52 C70 52 36 32 6 4 C16 44 34 92 92 100 Z" fill="#f7cfae" stroke="#c98d68" stroke-width="4" stroke-linejoin="round"/>
+      <path d="M90 58 C66 56 42 40 22 22 C32 54 48 80 88 88 Z" fill="#f2a58f" opacity=".75"/>
+    </g>
+  </defs>
+  <use href="#e"/><use href="#e" transform="translate(400 0) scale(-1 1)"/>
+</svg>

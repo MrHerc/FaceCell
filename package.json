@@ -1,0 +1,7 @@
+{
+  "name": "newyear-cam",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Azercell New Year AR mirror (static, client-side)"
+}

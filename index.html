@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="az">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Azercell · Yeni il güzgüsü 2027</title>
+  <meta name="theme-color" content="#6a1fb5">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <main id="stage">
+    <!-- Source elements are never shown; everything is drawn onto the single canvas -->
+    <video id="cam" playsinline muted autoplay></video>
+    <img id="still" alt="">
+    <canvas id="fx"></canvas>
+  </main>
+  <div id="countdown" hidden></div>
+  <div id="photo" hidden><img id="photoImg" alt="Şəkil"><div>Şəkil yükləndi 📸</div></div>
+
+  <!-- Brand: official logo is used if assets/logo.png exists, otherwise the text wordmark -->
+  <header id="brand">
+    <img id="logo" src="assets/logo.webp" alt="Azercell" hidden
+         onload="this.hidden=false;document.getElementById('wordmark').hidden=true" onerror="this.remove()">
+    <span id="wordmark">Azercell</span>
+  </header>
+
+  <div id="chip" class="glass"><span class="chip-l">2027-yə</span> <b id="chipTime">--</b></div>
+
+  <section id="idle">
+    <div class="idle-top">Azercell ailəsi sizə</div>
+    <h1>Yeni iliniz mübarək!</h1>
+    <div class="year">2027</div>
+    <div class="count glass" id="countBig">--</div>
+    <div class="hint">Kameraya yaxınlaş 🎄</div>
+  </section>
+
+  <div id="greeting" class="glass">Azercell ailəsi sizə Yeni iliniz mübarək deyir! 🎉</div>
+
+  <section id="start" class="screen">
+    <div class="card glass">
+      <div class="card-brand">Azercell</div>
+      <h2>Yeni il güzgüsü</h2>
+      <p>Kameraya baxın, bayram geyiminizi seçək.</p>
+      <button id="startBtn" class="big">Başla</button>
+      <small>Məxfilik: kamera görüntüsü yalnız bu brauzerdə işlənir, heç yerə göndərilmir və heç nə yazılmır. Üz tanıma yoxdur.</small>
+    </div>
+  </section>
+
+  <section id="msg" class="screen" hidden>
+    <div class="card glass">
+      <h2 id="msgTitle">Xəta</h2>
+      <p id="msgText"></p>
+      <button id="retryBtn" class="big">Yenidən cəhd et</button>
+    </div>
+  </section>
+
+  <section id="help" class="screen" hidden>
+    <div class="card glass">
+      <h2>Klaviatura</h2>
+      <ul>
+        <li><kbd>F</kbd> tam ekran</li>
+        <li><kbd>M</kbd> güzgü rejimi</li>
+        <li><kbd>P</kbd> foto an: 3-2-1, sonra şəkil</li>
+        <li><kbd>S</kbd> dərhal şəkil (PNG)</li>
+        <li><kbd>1</kbd>–<kbd>6</kbd> geyimi seç, <kbd>0</kbd> təsadüfi</li>
+        <li><kbd>B</kbd> arxa fon dəyişimi</li>
+        <li><kbd>A</kbd> səs effektləri</li>
+        <li><kbd>H</kbd> bu kömək</li>
+      </ul>
+    </div>
+  </section>
+
+  <div id="gear">
+    <button class="gbtn" aria-label="Ayarlar">⚙</button>
+    <div class="gpanel glass">
+      <button data-act="fs">Tam ekran (F)</button>
+      <button data-act="mirror">Güzgü (M)</button>
+      <button data-act="bg">Arxa fon (B)</button>
+      <button data-act="sound">Səs (A)</button>
+      <button data-act="photo">Foto an (P)</button>
+      <button data-act="shot">Şəkil (S)</button>
+      <select id="costumeSel" aria-label="Geyim"></select>
+      <button data-act="help">Kömək (H)</button>
+    </div>
+  </div>
+
+  <div id="toast" class="glass" hidden></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

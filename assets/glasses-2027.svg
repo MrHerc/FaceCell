@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 140" width="400" height="140">
+  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff2a8"/><stop offset=".5" stop-color="#ffc83a"/><stop offset="1" stop-color="#d08a00"/></linearGradient></defs>
+  <path d="M10 56 L40 66 M390 56 L360 66" stroke="#d08a00" stroke-width="10" stroke-linecap="round"/>
+  <path d="M165 68 Q200 48 235 68" fill="none" stroke="url(#g)" stroke-width="10" stroke-linecap="round"/>
+  <g>
+    <circle cx="110" cy="72" r="58" fill="#e9d6ff" fill-opacity=".35" stroke="url(#g)" stroke-width="12"/>
+    <circle cx="290" cy="72" r="58" fill="#e9d6ff" fill-opacity=".35" stroke="url(#g)" stroke-width="12"/>
+    <g font-family="Arial Black,Arial,sans-serif" font-weight="900" font-size="58" text-anchor="middle" fill="url(#g)" stroke="#8a5a00" stroke-width="2">
+      <text x="110" y="93">20</text><text x="290" y="93">27</text></g>
+    <path d="M70 40 Q90 28 112 30" stroke="#fff" stroke-width="6" fill="none" stroke-linecap="round" opacity=".8"/>
+    <path d="M250 40 Q270 28 292 30" stroke="#fff" stroke-width="6" fill="none" stroke-linecap="round" opacity=".8"/>
+  </g>
+</svg>

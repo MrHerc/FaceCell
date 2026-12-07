@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset="utf-8"><base href="../"><title>costume sheet (QA, synthetic faces)</title>
+<body style="margin:0;background:#f1eafc"><canvas id="c" width="1900" height="620"></canvas>
+<script type="module">
+// Draws every costume on a schematic face using the app's own costumes.js, to judge SVG alignment/quality without a camera.
+import { COSTUMES, loadSprites, drawCostume } from './js/costumes.js';
+await loadSprites();
+const c = document.getElementById('c'), x = c.getContext('2d');
+const fw = 190; // face width px
+COSTUMES.forEach((cos, i) => {
+  const cx = 140 + i * 270, cy = 330;
+  const fh = fw * 1.35;
+  // head ellipse
+  x.fillStyle = '#f2c9a5'; x.beginPath(); x.ellipse(cx, cy, fw / 2, fh / 2, 0, 0, 7); x.fill();
+  x.fillStyle = '#333'; [-1, 1].forEach((s) => { x.beginPath(); x.ellipse(cx + s * fw * .22, cy - fh * .08, 7, 4, 0, 0, 7); x.fill(); });
+  x.fillStyle = '#c77'; x.beginPath(); x.ellipse(cx, cy + fh * .2, 22, 6, 0, 0, 7); x.fill();
+  const P = { top: [cx, cy - fh / 2], chin: [cx, cy + fh / 2], nose: [cx, cy + fh * .05], mouth: [cx, cy + fh * .2],
+    cl: [cx - fw * .35, cy + fh * .1], cr: [cx + fw * .35, cy + fh * .1], eyes: [cx, cy - fh * .08], fw, roll: 0 };
+  drawCostume(x, cos, P, 1, 1000 * i);
+  x.fillStyle = '#5b2c8f'; x.font = '700 18px sans-serif'; x.textAlign = 'center'; x.fillText((i + 1) + '. ' + cos.name, cx, 600);
+});
+</script>
