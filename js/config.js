@@ -16,12 +16,12 @@ export const CFG = {
   maxFaces: 10,
   minDet: 0.25, minPres: 0.3,
   idleMs: 2000,          // no face for this long -> idle scenes / screensaver
-  holdMs: 1500,          // keep a lost face's costume this long
-  leaveAfterMs: 1100,    // face unseen this long -> LEAVE animation (v3: was 600; fade now ends exactly at holdMs, so a far face that flickers keeps its costume)
+  holdMs: 2000,          // v3.1 (was 1500)          // keep a lost face's costume this long
+  leaveAfterMs: 1600,    // v3.1 (was 1100)    // face unseen this long -> LEAVE animation (v3: was 600; fade now ends exactly at holdMs, so a far face that flickers keeps its costume)
   leaveMs: 400,
-  confirmHits: 2, confirmMs: 700,
-  farConfirmMs: 1200,    // v3 D8: confirm window for a far candidate (w < farFrac), the small-tile sweep revisits it every 0.6-0.9 s
-  bodyMaxW: 2.8,         // v3 conductor ruling: shoulder-level body pieces at most 2.8 face widths (sprite bbox); hats/collars uncapped.
+  confirmHits: 2, confirmMs: 1000,   // v3.1 (was 700)
+  farConfirmMs: 2000,    // v3.1 (was 1200)    // v3 D8: confirm window for a far candidate (w < farFrac), the small-tile sweep revisits it every 0.6-0.9 s
+  bodyMaxW: 3.2,         // v3 conductor ruling: shoulder-level body pieces at most 2.8 face widths (sprite bbox); hats/collars uncapped.
                          // Body pieces are drawn under a clip that excludes every tracked face oval, so they never cover a neighbour's face. 0 = no cap.
   lockLeadMs: 140,       // v3 D7: costume pieces and tag start 140 ms after confirm, when the reticle lock snap is at t 0.6
   ghostMs: 45000,        // static-ghost suppression: unchanged face for this long fades out (?ghost=0 off, ?ghost=<s>)
@@ -29,13 +29,15 @@ export const CFG = {
   fovY: 63 * Math.PI / 180,
   maxSrc: [2560, 1440],  // source frames are capped to this before detection (v3; the governor lowers it per level, see levels[].src)
   budgetMs: 60,          // worker stops running jobs of a plan after this
-  // Governor levels (4.4). enter if cycleMs EMA > enter; tileEvery = run a tile on every Nth odd frame (0 = only with no tracks)
+  // Governor levels (4.4). v3.1 (RCA_DETECT_v3): enter if the worker's detectMs EMA > enter (was the whole cycle, which includes the
+  // 2560 px bitmap resize and ratcheted to level 3 on the kiosk). Every level keeps medium + small tiles (level 3 used to drop them:
+  // a full pass only, where a 2-3 m face is 4-6 px at the detector input). tileEvery = medium tile on every Nth odd frame.
   levels: [
     // small = small-face tiles per odd cycle while nobody is tracked (v3); src = longest source side kept for detection
     { enter: 0, full: [1280, 720], tileEvery: 1, maxRoi: 6, numFaces: 10, seg: true, rafSkip: 1, small: 3, src: 2560 },
-    { enter: 45, full: [960, 540], tileEvery: 4, maxRoi: 4, numFaces: 10, seg: false, rafSkip: 1, small: 2, src: 1920 },
-    { enter: 60, full: [720, 405], tileEvery: 8, maxRoi: 3, numFaces: 8, seg: false, rafSkip: 2, small: 1, src: 1920 },
-    { enter: 80, full: [640, 360], tileEvery: 0, maxRoi: 2, numFaces: 6, seg: false, rafSkip: 3, small: 0, src: 1280 },
+    { enter: 60, full: [960, 540], tileEvery: 2, maxRoi: 4, numFaces: 10, seg: false, rafSkip: 1, small: 2, src: 2560 },
+    { enter: 90, full: [720, 405], tileEvery: 2, maxRoi: 3, numFaces: 8, seg: false, rafSkip: 2, small: 2, src: 2560 },
+    { enter: 130, full: [640, 360], tileEvery: 4, maxRoi: 2, numFaces: 6, seg: false, rafSkip: 2, small: 1, src: 1920 },
   ],
   dprMax: 2, canvasMaxW: 2560,
   ema: 0.55,

@@ -182,15 +182,18 @@ function drawPiece(ctx, ff, item, now, dt, ovalPath, mirror) {
       const maxW = opts.bodyMaxW * ff.faceW * 0.995, nw0 = spr.nw, nh0 = spr.nh;
       let xa = 1e9, xb = -1e9;
       for (let k = 0; k < 4; k++) { const px = a * (k & 1 ? nw0 : 0) + c * (k & 2 ? nh0 : 0) + e; if (px < xa) xa = px; if (px > xb) xb = px; }
-      if (xb - xa > maxW) {
+      if (xb - xa > 1) {
+        // v3.1 body fit: the garment is FITTED to opts.bodyMaxW face widths (was: only squeezed down). Uniform scale about the
+        // chest centre / top edge so the sprite keeps its proportions and grows downward (length ~ 3+ faceW).
         const s = maxW / (xb - xa), cx = A.chestCenter ? A.chestCenter.x : (xa + xb) / 2;
-        a *= s; c *= s; e = cx + s * (e - cx);
+        let top0 = 1e9; for (let k = 0; k < 4; k++) { const py = b * (k & 1 ? nw0 : 0) + d * (k & 2 ? nh0 : 0) + f; if (py < top0) top0 = py; }
+        a *= s; b *= s; c *= s; d *= s; e = cx + s * (e - cx); f = top0 + s * (f - top0);
       }
     }
     // fix2 N4: the torso's top edge sits at the chin anchor + 0.1 faceW (no gap above the real collar, no float under the head)
     if (p.kind === 'body' && A.chin) {
       let top = 1e9; for (let k = 0; k < 4; k++) { const py = b * (k & 1 ? spr.nw : 0) + d * (k & 2 ? spr.nh : 0) + f; if (py < top) top = py; }
-      f += A.chin.y + 0.1 * ff.faceW - top;
+      f += A.chin.y + 0.4 * ff.faceW - top;   // v3.1: shoulder line at chin + 0.4 faceW (was 0.1)
     }
     // painted bbox of this face's pieces (canvas px): read by app.js for HUD avoidance and by the QA collision checks
     const W0 = spr.nw, H0 = spr.nh, bb = ff.bb;

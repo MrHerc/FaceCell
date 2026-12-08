@@ -57,7 +57,7 @@ let W = 0, H = 0, layout = { ox: 0, oy: 0, dw: 0, dh: 0 }, dprCap = CFG.dprMax;
 let sceneCanvas = null, maskImg = null, maskReady = false, personHigh = true, lastNose = null;
 let lastFrameT = 0, fps = 0, frameNo = 0, lastFaceT = -1e9, idle = true, idleA = 1, lastResultT = 0;
 let level = 0, cycleEma = 0, lastLevelChange = 0, lowSince = 0, renderEma = 0, renderHighSince = 0;
-let jobCounts = { full: 0, tile: 0, roi: 0 }, lastDetectMs = 0, detKind = '-', delegate = '?', dbgFaces = [], lastRaw = null;
+let rawFaces = { full: 0, tile: 0, roi: 0 }, jobCounts = { full: 0, tile: 0, roi: 0 }, lastDetectMs = 0, detKind = '-', delegate = '?', dbgFaces = [], lastRaw = null;
 let backdrop = null;
 
 // ---------- helpers ----------
@@ -271,6 +271,7 @@ function handleResult(res, t0, n) {
   lastResultT = now; lastDetectMs = res.detectMs;
   if (res.delegate && res.delegate !== delegate) { delegate = res.delegate; bl('GPU işləmir, CPU rejimi işə düşdü', 'info', res.gpuError || ''); toast('GPU işləmir, CPU rejimi işə düşdü', 6000); }
   jobCounts = { full: 0, tile: 0, roi: 0 }; for (const j of res.jobs) jobCounts[j.kind]++;
+  rawFaces = { full: 0, tile: 0, roi: 0 }; for (const j of res.jobs) rawFaces[j.kind] += (j.faces || []).length;   // v3.1 debug line
   const dets = mergeDetections(res.jobs, sw, sh, CFG, tracker.schedulerTracks().map(trackInfo));
   lastRaw = { sw, sh, faces: res.jobs.flatMap((j) => j.faces) };
   tracker.update(dets, now, n);
@@ -278,9 +279,12 @@ function handleResult(res, t0, n) {
   const first = res.jobs.flatMap((j) => j.faces)[0]; lastNose = first && first.landmarks ? [first.landmarks[3], first.landmarks[4]] : null;
   // governor (4.4)
   if (n < 10) return;                                // warm-up cycles (wasm compile, shader build) are not representative
-  const cyc = performance.now() - t0; cycleEma += (cyc - cycleEma) * (cycleEma ? 1 / 30 : 1);
+  // v3.1 (RCA_DETECT_v3): govern on the worker's detectMs, not the whole cycle (the 2560 px resize on the main thread is not detection cost)
+  const cyc = res.detectMs > 0 ? res.detectMs : performance.now() - t0; cycleEma += (cyc - cycleEma) * (cycleEma ? 1 / 30 : 1);
   const next = (() => { let l = 0; CFG.levels.forEach((L, i) => { if (cycleEma > L.enter) l = i; }); return l; })();
   if (qs.get('level') != null) return;               // QA: ?level=N pins the governor (headless software rendering is far slower than a kiosk GPU)
+  // v3.1 recovery: at level >= 2 with nobody tracked for 20 s, go back to level 1 (an empty room must not stay at the blind level)
+  if (level >= 2 && detKind !== 'main' && !tracker.tracks.length && now - lastLevelChange > 20000 && now - lastFaceT > 20000) { setLevel(1); lowSince = 0; return; }
   if (next > level && now - lastLevelChange > 2000) setLevel(next);
   else if (next < level && cycleEma < 0.6 * CFG.levels[level].enter) { lowSince = lowSince || now; if (now - lowSince > 10000 && now - lastLevelChange > 10000 && !(detKind === 'main' && level <= 2)) { setLevel(level - 1); lowSince = 0; } } else lowSince = 0;
 }
@@ -495,7 +499,7 @@ function drawDebug(now, ffs) {
   for (const ff of ffs) { ctx.strokeRect(ff.box.x, ff.box.y, ff.box.w, ff.box.h); ctx.fillText(`#${ff.id} ${ff.costume ? ff.costume.key : ''} ${ff.state} yaw ${ff.yawDeg.toFixed(0)}`, ff.box.x, ff.box.y - 6); }
   const st = renderer.stats;
   const lines = [`FPS ${fps.toFixed(0)}  render ${renderEma.toFixed(1)} ms (faces ${st.ms.toFixed(1)})`, `detector ${detKind} ${delegate}  level ${level}  cycle ${cycleEma.toFixed(0)} ms (worker ${lastDetectMs.toFixed(0)})`,
-    `jobs full ${jobCounts.full} tile ${jobCounts.tile} roi ${jobCounts.roi}  tracks ${tracker.tracks.length}`, `idle ${idle}  bg ${state.bg}  dpr cap ${dprCap}`, `src ${src.w}x${src.h} -> ${W}x${H}`];
+    `jobs full ${jobCounts.full} tile ${jobCounts.tile} roi ${jobCounts.roi}  tracks ${tracker.tracks.length}`, `raw faces full ${rawFaces.full} tile ${rawFaces.tile} roi ${rawFaces.roi}`, `idle ${idle}  bg ${state.bg}  dpr cap ${dprCap}`, `src ${src.w}x${src.h} -> ${W}x${H}`];
   ctx.fillStyle = 'rgba(0,0,0,.65)'; ctx.fillRect(10, H - 24 * lines.length - 20, 560, 24 * lines.length + 12);
   ctx.fillStyle = '#7CFF7C'; ctx.textAlign = 'left';
   lines.forEach((l, i) => ctx.fillText(l, 20, H - 24 * (lines.length - i) - 2));
@@ -766,6 +770,13 @@ function begin() {
   if (!state.running) boot();
 }
 $('startBtn').addEventListener('click', begin);
+// v3.1 owner request: a click / tap anywhere advances the idle scene queue (the manager's own 1.5 s crossfade). Clicks on buttons,
+// the settings panel, cards, the X button or form controls are ignored; while faces are tracked scenes are hidden, so this only moves the queue.
+window.addEventListener('pointerup', (e) => {
+  if (!state.running || !scenes || !scenes.next) return;
+  if (e.target.closest && e.target.closest('button, a, input, select, label, #gear, #exitFs, .screen, .card, #photo')) return;
+  scenes.next(); window.__nycamClicks = (window.__nycamClicks || 0) + 1;
+});
 $('retryBtn').addEventListener('click', boot);
 if (KIOSK) window.addEventListener('pointerdown', () => { if (!document.fullscreenElement && state.running) document.documentElement.requestFullscreen().catch(() => {}); });
 syncUI();

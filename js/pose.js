@@ -238,7 +238,9 @@ export class OneEuro {
 export class PoseSmoother {
   constructor(cfg = {}) {
     this.mc = cfg.minCutoff || 1.2; this.beta = cfg.beta || 0.02;
-    this.fx = new OneEuro(this.mc, 0.01); this.fy = new OneEuro(this.mc, 0.01); this.fs = new OneEuro(this.mc, 0.4);
+    // v3.1 (owner: costumes move WITH the person): position filter min cutoff 1.7, beta 0.05 (was 1.2 / 0.01). At 15 detections/s and
+    // 400 px/s walking the lag falls from 9.6 px (24 ms) to 2.7 px (7 ms); still-jitter 0.39 -> 0.46 px (test/fix3_lag.mjs). Scale unchanged.
+    this.fx = new OneEuro(1.7, 0.05); this.fy = new OneEuro(1.7, 0.05); this.fs = new OneEuro(this.mc, 0.4);
     this.q = null; this.P = null; this.vel = { x: 0, y: 0, rollScreen: 0, scale: 0 }; this.prevRoll = 0;
   }
   update(P, dt) {

@@ -157,13 +157,9 @@ function create(shared, full) {
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(rSkyline, 0, backDy);
       // 3 drones + sleigh BEHIND the building (parked in calm)
       ctx.setTransform(S, 0, 0, S, ox, backDy);
-      if (sl.m === 1 || calm) {
-        let x = 1240, y = 250, kk = 0.9, tilt = 0;
-        if (sl.m === 1) {
-          x = lerp(-620, 2100, sl.u); const ph = TAU * 0.3 * st; y = 300 + 2.2 * Math.sin(ph); tilt = 0.03 * Math.cos(ph); kk = 1;
-        }
-        dbg.sleighX = x; dbg.sleighY = y;
-        drawSleighGroup(ctx, x, y, kk, tilt, st, biq);
+      if (calm) {      // parked sleigh only; every flying pass is drawn in front of the facade (step 9b)
+        dbg.sleighX = 1240; dbg.sleighY = 250;
+        drawSleighGroup(ctx, 1240, 250, 0.9, 0, st, biq);
       }
       // 4 fireworks live in the sky behind the facade (full only)
       if (full && !ov && !calm) { ctx.setTransform(S, 0, 0, S, ox, backDy); fwDraw(fw, ctx, 0.95, S); }
@@ -208,6 +204,15 @@ function create(shared, full) {
       ctx.fillStyle = CO.white;
       for (let j = 0; j < 3; j++) { ctx.globalAlpha = 0.07 * gl; const e = 8 + j * 9; ctx.fillRect(dd.x - e, dd.y + 8 - e, dd.w + 2 * e, dd.h - 8 + e); }
       ctx.globalAlpha = 1;
+      // 9b sleigh + drones IN FRONT of the facade for the whole pass (all passes, short and full); still behind tree, figures, clip, HUD
+      if (sl.m !== 0) {
+        setZ(ctx, ZF.front);
+        // fix2 N3: flight line 380 while Santa passes the roof sign (his hat stays below the sign, y > 205), then climbs smoothly to 330
+        // before the tree, so the runner (y + 104 * 1.3) stays <= 470 over the tree and never touches the lit star (top y 565)
+        const x = lerp(-800, 2300, sl.u), ph = TAU * 0.3 * st, y = 380 - 50 * sstep(760, 1060, x) + 2.4 * Math.sin(ph);
+        dbg.sleighX = x; dbg.sleighY = y;
+        drawSleighGroup(ctx, x, y, 1.3, 0.03 * Math.cos(ph), st, biq);
+      }
       // 10 tree
       setZ(ctx, ZF.front);
       ctx.drawImage(rTree, TREE_POS.x, TREE_POS.y, lay.tree.w, lay.tree.h);
@@ -228,15 +233,6 @@ function create(shared, full) {
         setZ(ctx, ZF.front); drawSnow(ctx, snow, 0, 905);
         const L = B.logoSlot, m = L.h * 0.5; setZ(ctx, ZF.building);
         ctx.drawImage(rBuilding, (L.x - m - B.x) * rs, (L.y - m - B.y) * rs, (L.w + 2 * m) * rs, (L.h + 2 * m) * rs, L.x - m, L.y - m, L.w + 2 * m, L.h + 2 * m);
-      }
-      // 14 sleigh in front (full: +5..+20)
-      if (sl.m === 2) {
-        setZ(ctx, ZF.front);
-        // fix2 N3: flight line 380 while Santa passes the roof sign (his hat stays below the sign, y > 205), then climbs smoothly to 330
-        // before the tree, so the runner (y + 104 * 1.3) stays <= 470 over the tree and never touches the lit star (top y 565)
-        const x = lerp(-800, 2300, sl.u), ph = TAU * 0.3 * st, y = 380 - 50 * sstep(760, 1060, x) + 2.4 * Math.sin(ph);
-        dbg.sleighX = x; dbg.sleighY = y;
-        drawSleighGroup(ctx, x, y, 1.3, 0.03 * Math.cos(ph), st, biq);
       }
       // 15 HUD digits (full only)
       if (full && !ov) { ctx.setTransform(1, 0, 0, 1, 0, 0); this.hud(ctx, false, 1); }
