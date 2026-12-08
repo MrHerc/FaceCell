@@ -1,91 +1,168 @@
-// Costume definitions. SVGs are rasterised once at load into offscreen canvases (never per frame).
-// part: { a: asset, at: anchor point, w: width in face-widths, px/py: pivot inside the asset (0..1),
-//         dy: offset along the face's down axis (face-widths), rot: extra rotation (rad) }
+// Costume definitions v2 (schema: DESIGN_v2 section 3). Data only: drawing is done by W1's render.js.
+// All sprites are authored in "face-plane" coordinates (assets/_src/lib.mjs) and assets/manifest.js (generated)
+// gives each sprite's viewBox and scale, so `pts` below are computed exactly from the anchor names.
+// Directions: "left" pieces use the subject's own left (screen-left when mirror is ON).
+import { MANIFEST, PLANE } from '../assets/manifest.js';
+import { ENTER_MS } from './anim.js';
+
+const HEAD = ['leftTemple', 'rightTemple', 'headTop'];
+const BODYA = ['leftShoulder', 'rightShoulder', 'chestCenter'];
+const EYES = ['leftEye', 'rightEye', 'noseTip'];
+const JAW = ['leftCheek', 'rightCheek', 'chin'];
+const CHEEKS = ['leftCheek', 'rightCheek', 'chin'];   // not noseTip: cheeks and nose are nearly collinear (ill-conditioned fit)
+const MUSTACHE = ['leftCheek', 'rightCheek', 'mouthCenter'];
+const EARS = ['leftEar', 'rightEar', 'headTop'];
+// Ears use a wide frontal triangle (temple, cheek, eye) instead of (ear, temple, cheek): those three lie nearly in the sagittal plane,
+// so the fit explodes the ear horizontally as soon as the head turns.
+const EAR_L = ['leftTemple', 'leftCheek', 'leftEye'];
+const EAR_R = ['rightTemple', 'rightCheek', 'rightEye'];
+
+// sprite pixel position of an anchor = (plane - viewBox origin) * f
+function ptsFor(file, anchors) {
+  const m = MANIFEST[file]; if (!m) return null;
+  return anchors.map((a) => [Math.round((PLANE[a][0] - m.vb[0]) * m.f * 10) / 10, Math.round((PLANE[a][1] - m.vb[1]) * m.f * 10) / 10]);
+}
+function piece(id, file, anchors, o = {}) {
+  const p = { id, sprite: file, anchors, pts: ptsFor(file, anchors), z: 0, visibleYaw: [-80, 80], yawFade: 15, ...o };
+  if (p.enter && ENTER_MS[p.enter.type]) p.enter = { ...p.enter, duration: ENTER_MS[p.enter.type] };   // v3 M10 durations (anim.js ENTER_MS)
+  return p;
+}
+const body = (id, file, o = {}) => piece(id, file, BODYA, { kind: 'body', z: -20, clipFace: true, visibleYaw: [-90, 90],
+  sway: { k: 40, d: 7 }, enter: { type: 'rise', duration: 500 }, idle: { type: 'breathe' }, ...o });
+const hat = (id, file, o = {}) => piece(id, file, HEAD, { z: 30, sway: { k: 60, d: 6 }, enter: { type: 'drop-bounce', duration: 700 }, idle: { type: 'none' }, ...o });
+const BULB_ID = 'abcdef';
+// v3 M12: a light piece = its bulbless base + six bulb overlays (assets/<base>-a..f.svg, same viewBox, same pts); groups twinkle in turn
+const bulbs = (p, base) => [{ ...p, idle: p.kind === 'body' ? p.idle : { type: 'none' } }, ...[0, 1, 2, 3, 4, 5].map((g) =>
+  ({ ...p, id: p.id + '-b' + g, sprite: `${base}-${BULB_ID[g]}.svg`, pts: p.pts, z: (p.z || 0) + 1 + g * 0.01, idle: { type: 'bulbs' + g } }))];
+const face = (id, file, anchors, o = {}) => piece(id, file, anchors, { z: 12, enter: { type: 'fade', duration: 400 }, idle: { type: 'none' }, ...o });
+const earL = (file, o = {}) => piece('earL', file, EAR_L, { z: -5, clipFace: true, visibleYaw: [-90, 35], enter: { type: 'fade', duration: 400 }, ...o });
+const earR = (file, o = {}) => piece('earR', file, EAR_R, { z: -5, clipFace: true, visibleYaw: [-35, 90], enter: { type: 'fade', duration: 400 }, ...o });
+
+const R_DEFAULT = { smile: 'confetti', jaw: 'hohoho', brow: 'sparkle', wink: 'star' };
+const mk = (key, name, pieces, o = {}) => ({ key, name, tag: { anchor: 'chin', dy: 0.6 }, cheeks: false, pieces, leave: { type: 'fade' }, reactions: { ...R_DEFAULT }, ...o });
 
 export const COSTUMES = [
-  { key: 'santa', name: 'Şaxta baba', parts: [
-    { a: 'beard', at: 'mouth', w: 1.05, px: .5, py: .294, dy: .02 },
-    { a: 'santa-hat', at: 'top', w: 1.35, px: .5, py: .87, dy: .03 },
-  ] },
-  { key: 'reindeer', name: 'Maral', parts: [
-    { a: 'antlers', at: 'top', w: 1.75, px: .5, py: .93, dy: .08 },
-    { a: 'reindeer-nose', at: 'nose', w: .3, px: .5, py: .5, dy: .0 },
-  ] },
-  { key: 'elf', name: 'Elf', cheeks: true, parts: [
-    { a: 'elf-ears', at: 'eyes', w: 1.6, px: .5, py: .5, dy: .1 },
-    { a: 'elf-hat', at: 'top', w: 1.3, px: .5, py: .82, dy: .03 },
-  ] },
-  { key: 'snowman', name: 'Qar adamı', parts: [
-    { a: 'carrot-nose', at: 'nose', w: .2, px: .5, py: .08, dy: .0 },
-    { a: 'top-hat', at: 'top', w: 1.25, px: .5, py: .89, dy: .08, rot: .1 },
-  ] },
-  { key: 'party', name: '2027 ulduzu', parts: [
-    { a: 'glasses-2027', at: 'eyes', w: 1.1, px: .5, py: .5, dy: .0 },
-    { a: 'bowtie', at: 'chin', w: .55, px: .5, py: .5, dy: .4 },
-  ] },
-  { key: 'crown', name: 'İşıqlar şahı', sparkles: true, parts: [
-    { a: 'crown', at: 'top', w: 1.2, px: .5, py: .85, dy: .1 },
-  ] },
-  // 7th costume: only assigned by the bald heuristic or key 7 (never picked randomly)
-  { key: 'sun', name: 'Günəş kimi parlaq ☀', sun: true, parts: [] },
+  // 0..5: v1 order (keys 1-6)
+  mk('santa', 'Şaxta baba', [
+    body('coat', 'santa-coat.svg'),
+    face('beard', 'santa-beard.svg', JAW, { z: 10 }),
+    hat('hat', 'santa-hat.svg'),
+  ]),
+  mk('reindeer', 'Maral', [
+    body('sweater', 'reindeer-sweater.svg'),
+    face('nose', 'reindeer-nose.svg', EYES, { enter: { type: 'pop-grow', duration: 450 }, idle: { type: 'none' } }),
+    hat('antlers', 'antlers.svg', { z: 25, enter: { type: 'grow', duration: 700 }, idle: { type: 'wiggle', hz: 0.5 } }),
+  ], { reactions: { ...R_DEFAULT, smile: 'hearts' } }),
+  mk('elf', 'Elf', [
+    body('tunic', 'elf-tunic-g.svg', { enter: { type: 'puff', duration: 500 } }),
+    earL('elf-ear-l.svg'), earR('elf-ear-r.svg'),
+    hat('hat', 'elf-hat-g.svg', { enter: { type: 'puff', duration: 700 }, idle: { type: 'wiggle', hz: 0.6 } }),
+  ], { cheeks: true }),
+  mk('snowman', 'Qar adamı', [
+    body('body', 'snowman-body.svg', { enter: { type: 'grow', duration: 600 } }),
+    face('nose', 'carrot-nose.svg', EYES, { z: 14, enter: { type: 'pop-grow', duration: 450 } }),
+    hat('hat', 'top-hat.svg', { enter: { type: 'grow', duration: 700 } }),
+  ], { reactions: { ...R_DEFAULT, smile: 'snow' } }),
+  mk('party', '2027', [
+    body('blazer', 'blazer.svg'),
+    face('glasses', 'glasses-2027.svg', EYES, { z: 14, idle: { type: 'none' } }),
+    hat('hat', 'party-hat.svg', { idle: { type: 'none' } }),
+  ]),
+  mk('crown', 'Kral', [
+    body('robe', 'king-robe.svg'),
+    hat('crown', 'crown.svg', { idle: { type: 'none' } }),
+  ], { reactions: { ...R_DEFAULT, brow: 'sparkle' }, sparkles: true }),
+  // 6: Günəş, v1 slot 7 (key 7, bald heuristic target). Never in the random pool.
+  mk('sun', 'Günəş', [
+    body('tunic', 'sun-tunic.svg', { enter: { type: 'puff', duration: 500 }, idle: { type: 'breathe' } }),
+    hat('rays', 'sun-rays.svg', { z: 26, enter: { type: 'puff', duration: 700 }, idle: { type: 'breathe' }, sway: { k: 30, d: 5 } }),
+    hat('disc', 'sun-disc.svg', { z: 30, enter: { type: 'puff', duration: 700 }, idle: { type: 'none' } }),
+  ], { sun: true, fx: { glow: true }, reactions: { ...R_DEFAULT, smile: 'sparks' } }),
+  // 7..: new looks
+  mk('snowqueen', 'Qar kraliçası', [
+    body('cape', 'queen-cape.svg', { enter: { type: 'fade', duration: 600 } }),
+    face('frost', 'frost-cheeks.svg', CHEEKS, { z: 8, idle: { type: 'none' } }),
+    hat('crown', 'ice-crown.svg', { enter: { type: 'fade', duration: 700 }, idle: { type: 'none' } }),
+  ], { reactions: { ...R_DEFAULT, smile: 'snow' } }),
+  mk('nutcracker', 'Fındıqqıran', [
+    body('jacket', 'nut-jacket.svg'),
+    face('mustache', 'nut-mustache.svg', MUSTACHE, { z: 10 }),
+    hat('hat', 'nut-hat.svg', { enter: { type: 'rise', duration: 700 }, sway: { k: 90, d: 9 } }),
+  ]),
+  mk('gingerbread', 'Zəncəfil adam', [
+    body('body', 'cookie-body.svg', { enter: { type: 'pop-grow', duration: 550 }, idle: { type: 'wiggle', hz: 0.7 } }),
+    face('cheeks', 'icing-cheeks.svg', CHEEKS, { z: 8 }),
+    hat('hat', 'icing-hat.svg', { enter: { type: 'pop-grow', duration: 600 }, idle: { type: 'wiggle', hz: 0.7 } }),
+  ], { reactions: { ...R_DEFAULT, smile: 'hearts' } }),
+  mk('penguin', 'Pinqvin', [
+    body('body', 'penguin-body.svg', { enter: { type: 'puff', duration: 500 }, idle: { type: 'wiggle', hz: 0.5 } }),
+    hat('hood', 'penguin-hood.svg', { z: 22, enter: { type: 'puff', duration: 600 }, idle: { type: 'wiggle', hz: 0.5 } }),
+    face('beak', 'penguin-beak.svg', EYES, { z: 26, enter: { type: 'pop-grow', duration: 450 } }),
+  ]),
+  mk('polarbear', 'Ağ ayı', [
+    body('collar', 'bear-collar.svg', { enter: { type: 'grow', duration: 600 } }),
+    hat('ears', 'bear-ears.svg', { z: 24, enter: { type: 'grow', duration: 600 }, idle: { type: 'breathe' } }),
+    face('nose', 'bear-nose.svg', EYES, { z: 14, enter: { type: 'pop-grow', duration: 450 } }),
+  ]),
+  mk('tree', 'Yolka', [
+    body('sash', 'garland-sash.svg', { idle: { type: 'breathe' } }),
+    ...bulbs(hat('hat', 'tree-hat.svg'), 'tree-bulbs'),
+  ]),
+  mk('giftbox', 'Hədiyyə', [
+    body('gift', 'gift-body.svg'),
+    hat('hat', 'gift-hat.svg', { idle: { type: 'wiggle', hz: 0.6 } }),
+  ], { reactions: { ...R_DEFAULT, smile: 'hearts' } }),
+  mk('candycane', 'Konfet', [
+    body('coat', 'candy-coat.svg', { enter: { type: 'rise', duration: 500 }, idle: { type: 'wiggle', hz: 0.5 } }),
+    piece('muffs', 'earmuffs.svg', EARS, { z: 20, sway: { k: 70, d: 7 }, enter: { type: 'rise', duration: 600 }, idle: { type: 'wiggle', hz: 0.6 } }),
+    face('glasses', 'candy-glasses.svg', EYES, { z: 14, enter: { type: 'rise', duration: 500 } }),
+  ]),
+  mk('lights', 'İşıq tacı', [
+    ...bulbs(body('vest', 'lights-vest.svg', { enter: { type: 'fade', duration: 300 }, idle: { type: 'breathe' } }), 'lights-vest'),
+    ...bulbs(hat('crown', 'lights-crown.svg', { enter: { type: 'fade', duration: 300 } }), 'lights-crown'),
+  ], { reactions: { ...R_DEFAULT, brow: 'sparkle' }, sparkles: true }),
+  mk('flame', 'Alov kimi!', [
+    body('jacket', 'soot-jacket.svg', { enter: { type: 'puff', duration: 500 }, idle: { type: 'none' } }),
+    hat('back', 'flame-back.svg', { z: 30, enter: { type: 'puff', duration: 700 }, idle: { type: 'flicker', hz: 6 }, sway: { k: 45, d: 4 } }),
+    hat('mid', 'flame-mid.svg', { z: 32, enter: { type: 'puff', duration: 700 }, idle: { type: 'flicker', hz: 8.5 }, sway: { k: 55, d: 4 } }),
+    hat('core', 'flame-core.svg', { z: 34, enter: { type: 'puff', duration: 700 }, idle: { type: 'flicker', hz: 11 }, sway: { k: 65, d: 4 } }),
+  ], { fx: { embers: true, heat: true }, reactions: { ...R_DEFAULT, smile: 'sparks' } }),
+  // ORIGINAL character: orange-teal body, ONE square visor, knitted hat with a purple pom-pom, no overalls, no yellow skin.
+  mk('helper', 'Qış köməkçisi', [
+    body('jacket', 'helper-body.svg', { enter: { type: 'rise', duration: 500 }, idle: { type: 'wiggle', hz: 0.6 } }),
+    face('visor', 'helper-visor.svg', EYES, { z: 16, enter: { type: 'pop-grow', duration: 450 } }),
+    hat('hat', 'helper-hat.svg', { z: 28, idle: { type: 'wiggle', hz: 1.0 }, sway: { k: 30, d: 3 } }),
+  ], { leave: { type: 'pop' } }),
+  mk('gnome', 'Cırtdan', [
+    body('vest', 'gnome-vest.svg'),
+    face('beard', 'gnome-beard.svg', JAW, { z: 10 }),
+    hat('hat', 'gnome-hat.svg', { sway: { k: 40, d: 5 } }),
+  ]),
+  // 18, 19: elf party only
+  mk('elf2', 'Elf (qırmızı)', [
+    body('tunic', 'elf-tunic-r.svg', { enter: { type: 'puff', duration: 500 } }),
+    earL('elf-ear-l.svg'), earR('elf-ear-r.svg'),
+    hat('hat', 'elf-hat-r.svg', { enter: { type: 'puff', duration: 700 }, idle: { type: 'wiggle', hz: 0.6 } }),
+  ], { cheeks: true, elfParty: true }),
+  mk('elf3', 'Elf (bənövşəyi)', [
+    body('tunic', 'elf-tunic-p.svg', { enter: { type: 'puff', duration: 500 } }),
+    earL('elf-ear-l.svg'), earR('elf-ear-r.svg'),
+    hat('hat', 'elf-hat-p.svg', { enter: { type: 'puff', duration: 700 }, idle: { type: 'wiggle', hz: 0.6 } }),
+  ], { cheeks: true, elfParty: true }),
 ];
-export const RANDOM_COUNT = 6;
 
-const FILES = ['santa-hat', 'beard', 'antlers', 'reindeer-nose', 'elf-hat', 'elf-ears', 'top-hat', 'carrot-nose', 'glasses-2027', 'bowtie', 'crown'];
-const SPRITES = {};
+// A costume is ready when every sprite exists in the generated manifest (W1 may use COSTUMES.filter(c => c.ready)).
+for (const c of COSTUMES) c.ready = c.pieces.every((p) => !!p.pts);
 
-export async function loadSprites() {
-  await Promise.all(FILES.map((f) => new Promise((res, rej) => {
-    const img = new Image();
-    img.onload = () => {
-      const s = 2; // render at 2x for crisp scaling
-      const c = document.createElement('canvas');
-      c.width = (img.naturalWidth || 300) * s; c.height = (img.naturalHeight || 300) * s;
-      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-      SPRITES[f] = c;
-      res();
-    };
-    img.onerror = () => rej(new Error('Asset yüklənmədi: ' + f));
-    img.src = `assets/${f}.svg`;
-  })));
-}
+// Look up by key, never by position (indices 0-5 = v1 random looks, 6 = sun for key 7; the rest are new).
+export const indexOfKey = (k) => COSTUMES.findIndex((c) => c.key === k);
+export const RANDOM_KEYS = COSTUMES.filter((c) => !c.sun && !c.elfParty).map((c) => c.key);   // random pool (ready ones: filter by .ready)
+export const ELF_KEYS = ['elf', 'elf2', 'elf3'];
+export const SUN_KEY = 'sun';
+export const SUN = indexOfKey('sun');
+export const RANDOM_COUNT = RANDOM_KEYS.length;   // informational only: the pool is a key list, not a prefix
 
-// Draw one costume for a face pose. Coordinates are canvas px; text is never mirrored.
-export function drawCostume(ctx, cos, P, alpha, time) {
-  const { fw, roll } = P;
-  ctx.save();
-  ctx.globalAlpha = alpha;
-  if (cos.cheeks) {
-    for (const c of [P.cl, P.cr]) {
-      const g = ctx.createRadialGradient(c[0], c[1], 0, c[0], c[1], fw * 0.16);
-      g.addColorStop(0, 'rgba(255,90,120,.55)'); g.addColorStop(1, 'rgba(255,90,120,0)');
-      ctx.fillStyle = g; ctx.fillRect(c[0] - fw * .2, c[1] - fw * .2, fw * .4, fw * .4);
-    }
-  }
-  const sin = Math.sin(roll), cosr = Math.cos(roll);
-  for (const part of cos.parts) {
-    const spr = SPRITES[part.a];
-    const at = P[part.at];
-    const w = part.w * fw, h = w * spr.height / spr.width;
-    // "down" axis of the face is (-sin, cos)
-    const ax = at[0] - sin * part.dy * fw, ay = at[1] + cosr * part.dy * fw;
-    ctx.save();
-    ctx.translate(ax, ay);
-    ctx.rotate(roll + (part.rot || 0));
-    ctx.drawImage(spr, -part.px * w, -part.py * h, w, h);
-    ctx.restore();
-  }
-  if (cos.sun) drawSun(ctx, P, time);
-  if (cos.sparkles) {
-    for (let i = 0; i < 6; i++) {
-      const a = time / 700 + i * 1.047, r = fw * (.72 + .08 * Math.sin(time / 300 + i));
-      const x = P.eyes[0] + Math.cos(a) * r, y = P.eyes[1] + Math.sin(a) * r * .9 - fw * .1;
-      star(ctx, x, y, fw * (.04 + .02 * Math.sin(time / 200 + i * 2)), i % 2 ? '#fff6b8' : '#ffffff');
-    }
-  }
-  ctx.restore();
-}
-
+// Shared sparkle star (used by effects.js in v1; kept as is)
 export function star(ctx, x, y, r, color) {
   ctx.save();
   ctx.translate(x, y);
@@ -101,31 +178,5 @@ export function star(ctx, x, y, r, color) {
   ctx.restore();
 }
 
-// "Günəş": golden halo above the head, slowly rotating rays and a lens-flare sparkle.
-function drawSun(ctx, P, time) {
-  const { fw, top } = P;
-  const cx = top[0] - Math.sin(P.roll) * fw * .1, cy = top[1] + Math.cos(P.roll) * fw * .1 - fw * .25;
-  const R = fw * 1.5;
-  ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
-  const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, R);
-  g.addColorStop(0, 'rgba(255,248,200,.95)'); g.addColorStop(.25, 'rgba(255,214,90,.6)');
-  g.addColorStop(.6, 'rgba(255,170,40,.22)'); g.addColorStop(1, 'rgba(255,160,40,0)');
-  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 6.283); ctx.fill();
-  ctx.translate(cx, cy); ctx.rotate(time / 5000);
-  const n = 16;
-  for (let i = 0; i < n; i++) {
-    ctx.rotate(6.283 / n);
-    const len = R * (i % 2 ? .8 : 1.05) * (.92 + .08 * Math.sin(time / 400 + i));
-    const rg = ctx.createLinearGradient(0, 0, len, 0);
-    rg.addColorStop(0, 'rgba(255,230,140,.55)'); rg.addColorStop(1, 'rgba(255,200,60,0)');
-    ctx.fillStyle = rg;
-    ctx.beginPath(); ctx.moveTo(fw * .12, -fw * .035); ctx.lineTo(len, 0); ctx.lineTo(fw * .12, fw * .035); ctx.closePath(); ctx.fill();
-  }
-  ctx.restore();
-  // lens flare sparkle on the "shiny" spot
-  const fx = cx + fw * .22 + Math.sin(time / 900) * fw * .05, fy = cy + fw * .18;
-  ctx.save(); ctx.globalAlpha = .75 + .25 * Math.sin(time / 250);
-  star(ctx, fx, fy, fw * .13, '#ffffff');
-  ctx.restore();
-}
+// Sprite URLs for the loader (render.js rasterises mips itself)
+export const SPRITE_FILES = [...new Set(COSTUMES.flatMap((c) => c.pieces.map((p) => p.sprite)))];

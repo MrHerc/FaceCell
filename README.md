@@ -28,13 +28,14 @@ Davamlılıq: kamera ayrılsa avtomatik yenidən qoşulur; 10 saniyə kadr emal 
 | M | güzgü rejimi |
 | P | foto an: 3-2-1, PNG endirilir və 5 saniyə ekranda göstərilir |
 | S | dərhal şəkil (PNG) |
-| 1–7 | bütün üzlərə həmin geyimi ver (7 = Günəş) |
+| 1–7 | bütün üzlərə həmin geyimi ver (v1 sırası, 7 = Günəş) |
+| E | elflər rejimi (3 elf variantı bərabər paylanır) |
+| , . | bütün geyimlər üzrə əvvəlki / sonrakı |
 | 0 | təsadüfi geyimə qayıt |
 | B | arxa fon dəyişimi (qarlı Azercell səhnəsi) |
-| A | səs effektləri (susmaya görə söndürülüb) |
 | H | kömək |
 
-Sağ aşağıda mausu aparanda görünən kiçik ⚙ düyməsi eyni əməliyyatları verir.
+Sol yuxarıda mausu aparanda görünən kiçik ayarlar düyməsi eyni əməliyyatları verir (v3).
 
 ## Günəş effekti
 
@@ -49,8 +50,40 @@ Göndərilib (B düyməsi, susmaya görə söndürülüb). MediaPipe ImageSegmen
 - `index.html`, `css/app.css`, `js/` (ES modullar): `app.js` (kamera, döngü, UI), `tracker.js` (üz izləmə), `costumes.js` (geyimlər), `effects.js` (qar, işıq çərçivəsi, səhnə), `config.js`.
 - Bir canvas: video kadrı güzgülənərək `cover` ilə canvas-a çəkilir, geyimlər eyni koordinatda çəkilir. Aşkarlama 640 px genişlikdə, hər 2-ci kadrda. GPU delegate, alınmasa CPU.
 - `assets/*.svg` – özümüz çəkdiyimiz geyimlər (yükləmədə bir dəfə rasterləşir).
-- Vendor (internetdən asılı deyil): `vendor/tasks-vision/` (`@mediapipe/tasks-vision` **0.10.14**: `vision_bundle.mjs` + 4 wasm faylı), `models/face_landmarker.task`, `models/selfie_segmenter.tflite`, `fonts/` (Inter, OFL lisenziya, ə ı ş ğ ç ö ü dəstəklənir).
+- Vendor (internetdən asılı deyil): `vendor/tasks-vision/` (`@mediapipe/tasks-vision` **0.10.14**: `vision_bundle.mjs` (əsas axın), `vision_bundle_classic.js` (eyni paketin CJS bundle-ı, worker üçün) + 4 wasm faylı), `models/face_landmarker.task`, `models/selfie_segmenter.tflite`, `fonts/` (Inter, OFL lisenziya, ə ı ş ğ ç ö ü dəstəklənir).
 - **Rejim: tam vendor.** Əgər `models/` və ya `vendor/` faylı tapılmasa, proqram avtomatik olaraq jsDelivr (kitabxana) və Google storage (model) ünvanına keçir (`js/config.js`).
+
+## v2 mühərriki (engine)
+
+- 10 üzə qədər, 2.5D: hər üzün 3D pozası (MediaPipe transformation matrix) hesablanır, geyim hissələri adlandırılmış nöqtələrə (`js/pose.js` → `ANCHORS`) 3 nöqtəli affine ilə bağlanır (`js/render.js`). Bədən geyimi üzləri örtmür (üz ovalı kəsilir).
+- Aşkarlama ayrıca işçidə (classic Web Worker, `js/worker.js` + `js/detector_core.js`) gedir; işləməsə avtomatik əsas axına keçir. Uzaq üzlər üçün kadr kafel-kafel (tile) və hər üz üçün ROI ilə yoxlanır: 1920x1080 kadrda ~60 px enində üz tapılır (headless testdə ~1.6 s), 40 px tapılmır.
+- Keyfiyyət idarəçisi (governor, səviyyə 0-3) yavaş cihazda kafel sıxlığını, ROI sayını, tam kadr ölçüsünü azaldır; `?debug=1` səviyyəni və ms-ləri göstərir.
+- Saat məntiqi UTC + sabit +04:00 (Bakı). 04:00 yenilənməsi Yeni il gecəsi (hədəf −10 dəq .. +6 saat) atlanır.
+
+**Uzaq üz həddi (ölçülüb):** headless testdə 1920x1080 kadrda üz eni (gicgah-gicgah) 60 px olanda tapılır, 40 px olanda tapılmır. Tipik 1080p veb-kamera (üfüqi görmə bucağı ~78°, fokus ~1185 px) və real üz eni ~15 sm üçün bu təxminən **3 metr** məsafədir (100 px ≈ 1.8 m, 130 px ≈ 1.4 m). Qərar: ayrıca `FaceDetector` taskı ilə kiçik kafel taraması (review M5, variant 1) **əlavə edilmədi**, çünki mövcud landmarker kafel taraması artıq 60 px-ə çatır və ofis monitoru qarşısında insanlar adətən 1-3 m-dədir. Daha uzaq (40 px, ~4.5 m) lazım olsa, o variant ayrıca iş kimi əlavə oluna bilər.
+
+**Göz vurma yoxlaması (kioskda bir dəfə):** kameraya baxıb **sol** gözünüzü vurun. Ulduz sizin sol gözünüzdə (güzgü rejimində ekranın sağ tərəfində) görünməlidir. Səhv gözdə görünsə, ünvana `?wink=swap` əlavə edin.
+*Wink check (once at the kiosk): wink your LEFT eye at the camera. The star must appear on your own left eye (screen right in mirror mode). If it shows on the wrong eye, add `?wink=swap` to the URL.*
+
+**Statik üz (poster, şəkil) basdırılması:** 45 s ərzində yeri, ölçüsü və mimikası dəyişməyən üz yavaşca sönür və ekran boş rejimə keçir; yenidən tərpənəndə qayıdır. `?ghost=0` söndürür, `?ghost=<saniyə>` müddəti dəyişir.
+
+Yeni klaviatura: <kbd>E</kbd> elflər rejimi, <kbd>,</kbd> / <kbd>.</kbd> əvvəlki / sonrakı geyim, <kbd>Esc</kbd> tam ekrandan çıxır və ayarlar kartını açır. Tam ekranda sağ yuxarıda dəyirmi "X" düyməsi (mausu tərpədəndə görünür, 3 s sonra gizlənir). Hərflər `e.code` ilə oxunur (Azərbaycan/kiril klaviaturada da işləyir).
+
+URL parametrləri:
+
+| parametr | nə edir |
+|---|---|
+| `?src=<yol/URL>` | kamera əvəzinə şəkil/video |
+| `?debug=1` | landmark nöqtələri, qutular, FPS, detector rejimi, səviyyə, iş sayları |
+| `?mock=N` (1-10), `?mock=far&size=60` | model olmadan sintetik üzlər (render/perf testi) |
+| `?costume=all` | geyimlər hər 2 s dövr edir |
+| `?worker=0` / `?worker=1` | aşkarlamanı əsas axında / işçidə məcburi işlət |
+| `?kiosk=1` | X düyməsi yoxdur, ilk klikdə tam ekrana qayıdır |
+| `?scene=<ad>&idle=1` | bir səhnəni və boş rejimi məcburi göstər |
+| `?fakeTime=2026-12-31T23:58:50+04:00` | saatı test üçün sürüşdür |
+| `?elfparty=1`, `?mockYaw=30`, `?smile=all`, `?slow=40` | QA köməkçiləri |
+
+`file://` ilə açmaq yalnız test üçündür və Edge/Chrome `--allow-file-access-from-files` bayrağı tələb edir (ES modul + worker). Real istifadə Render (HTTPS) üzərindədir.
 
 ## Test rejimi
 
@@ -74,3 +107,36 @@ Rəsmi Azercell loqosu `assets/logo.webp` faylıdır və küncdə göstərilir. 
 
 - 2D geyimlər üzün dönməsini (yaw) izləmir; kəskin yan baxışda papaq bir az "üzə" bilər.
 - Kamera ilə real test (icazə, sürət) kiosk kompüterində ayrıca aparılmalıdır.
+
+## v3: brend görünüşü (Azercell guideline)
+
+Rənglər, şrift, loqo qaydaları `js/theme.js` (canvas kodu üçün) və `css/app.css` (`--az-*` dəyişənləri) içindədir. Hex yalnız bu cədvəldəki dəyərlərdir. Qradiyent, qaranlıq tema və parıltı yoxdur; istisna yalnız loqo qutusunun ətrafında gəzən işıqdır (aşağıya bax).
+
+| Token | Dəyər | İstifadə |
+|---|---|---|
+| `--az-primary` | `#5C2483` | mətn, düymə, ikon |
+| `--az-mid` | `#7C6EB0` | hover, nazik haşiyə |
+| `--az-blue` | `#00B0DB` | axtarış / tapılma vəziyyəti, loqo işığı |
+| `--az-silver` | `#EDEDED` | fon |
+| `--az-white` | `#FFFFFF` | kartlar, pill-lər |
+| `--az-hl-yellow`, `--az-hl-orange`, `--az-hl-green` | `#EBBD00`, `#EA5B0C`, `#BCCF00` | yalnız kiçik vurğu (məs. kamera xətası nöqtəsi) |
+| `--az-unit` | ekranın hündürlüyü / 24 | şəbəkə vahidi, kənar boşluq = 2 vahid |
+| Yazı ölçüsü | Y = 2.2vh, 2Y = 4.4vh, 4Y = 8.8vh | kiçik / orta / başlıq |
+
+Çəkilər 400 / 700 / 900, başlıq sətir hündürlüyü 1.15. Loqo qutusu sağ aşağıda, loqo şəkli ən azı 60 px və 1.6 vahid, ətrafında 0.5 hündürlük boş yer; altında nazik xətt və "Security Department" yazısı. Sol aşağıda vəziyyət pill-i (`#status`): `body[data-boot]` və `body[data-detect]` nöqtənin formasını dəyişir.
+
+**Lota Grotesque.** Fayllar brend komandasından alınmayıb. Bu kompüterdə şrift sistemə quraşdırılıb və `font-family` onu tapır; başqa kompüterdə Arial işləyir. Fayllar gələndə: `fonts/` qovluğuna `lota-regular.woff2`, `lota-bold.woff2`, `lota-black.woff2` qoyun və `css/app.css` başındakı üç `@font-face` sətrinin ətrafındakı şərh işarələrini silin. Sonra `node test/p1_brand_check.mjs` işlədin.
+
+**Loqo işığı.** Loqo şəkli toxunulmazdır; işıq qutunun xaricində 7 saniyəlik dövrə ilə gəzir. `prefers-reduced-motion` və `?calm=1` zamanı gəzinti yoxdur, yalnız zəif halo qalır.
+
+**Debug paneli.** Standart olaraq gizlidir. `?debug=1` və ya D düyməsi ilə sol aşağıda açılır, `?kiosk=1` ilə heç vaxt görünmür (portret və 600 px-dən dar ekranda da gizlidir).
+
+### Sahibin 15 dəqiqəlik kiosk yoxlaması (P1 hissəsi)
+
+1. Səhifəni `?kiosk=1` ilə tam ekranda açın. Debug paneli görünməməlidir; konsolda `__nycam.motion.calm` `false` olmalıdır.
+2. Fon Silver (açıq boz), mətn bənövşəyi olmalıdır; qaranlıq sahə və rəngli parıltı olmamalıdır.
+3. 3 metrdən oxuyun: başlıq, "Başla" düyməsi, sol aşağıdakı vəziyyət yazısı və "Security Department" oxunmalıdır.
+4. Loqo qutusunun ətrafında bir işıq yavaş dövr edir (təxminən 7 saniyə). Başqa heç nə parlamır.
+5. Kameranı açıb bağlayın: sol aşağıda "Kamera açılmır" və narıncı kvadrat; qayıdanda nöqtə dəyişir.
+6. Windows-da "Animasiyaları göstər" söndürülübsə işıq dövr etmir, yalnız zəif halo görünür.
+7. (P2 və CAMERA_FIX öz bəndlərini bura əlavə edəcək.)

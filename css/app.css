@@ -1,89 +1,216 @@
-@font-face{font-family:"InterV";font-weight:100 900;font-display:swap;src:url(../fonts/inter-latin-ext-wght-normal.woff2) format("woff2");
-  unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
-@font-face{font-family:"InterV";font-weight:100 900;font-display:swap;src:url(../fonts/inter-latin-wght-normal.woff2) format("woff2");
-  unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+/* newyear-cam v3 chrome. Azercell brand guideline: palette p.29-31, type p.33-37, grid p.79, icons p.39-45, logo p.19-27.
+   Hex values live ONLY in :root below (same values as js/theme.js). No gradients, no glow, no dark theme. */
+
+/* Lota Grotesque (p.33). No @font-face is active while the brand files are missing, so there is no 404 in the console:
+   an installed "Lota Grotesque" is used if the PC has it, otherwise Arial (p.37).
+   When the brand team's files are in fonts/ (lota-regular.woff2, lota-bold.woff2, lota-black.woff2), remove the comment marks around the next three lines.
+@font-face{font-family:"Lota Grotesque";font-weight:400;font-display:swap;src:url(../fonts/lota-regular.woff2) format("woff2")}
+@font-face{font-family:"Lota Grotesque";font-weight:700;font-display:swap;src:url(../fonts/lota-bold.woff2) format("woff2")}
+@font-face{font-family:"Lota Grotesque";font-weight:900;font-display:swap;src:url(../fonts/lota-black.woff2) format("woff2")}
+*/
+
 :root{
-  --p1:#5b2c8f; --p2:#7b3fc0; --p3:#b44be0; /* p1 = Azercell logo purple */ --mag:#e0489f; --blue:#4d7cff;
-  --ink:#2a0d58; --glass:rgba(255,255,255,.72);
-  --font:"InterV","Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;
+  --az-primary:#5C2483; --az-primary-rgb:92 36 131;
+  --az-blue-rgb:0 176 219;
+  --az-mid:#7C6EB0; --az-blue:#00B0DB; --az-silver:#EDEDED; --az-white:#FFFFFF;
+  --az-hl-yellow:#EBBD00; --az-hl-orange:#EA5B0C; --az-hl-green:#BCCF00;
+  --az-tint-20:color-mix(in srgb,var(--az-primary) 20%,white);
+  --az-tint-40:color-mix(in srgb,var(--az-primary) 40%,white);
+  --az-tint-60:color-mix(in srgb,var(--az-primary) 60%,white);
+  --az-tint-80:color-mix(in srgb,var(--az-primary) 80%,white);
+  --az-text:var(--az-primary);
+  --az-font:"Lota Grotesque",Arial,sans-serif;
+  --az-w-regular:400; --az-w-bold:700; --az-w-black:900; --az-lh-head:1.15;
+  --az-unit:calc(100vh / 24);            /* short edge / 24 (p.79) */
+  --az-margin:calc(2 * var(--az-unit));
+  --az-y:2.2vh; --az-2y:4.4vh; --az-4y:8.8vh;     /* type scale Y / 2Y / 4Y (p.93) */
+  --az-logo-h:max(60px, calc(1.6 * var(--az-unit)));  /* >= 60 px and >= 1.6 units */
+  --az-line:1px solid var(--az-tint-40);
+  --az-r:calc(var(--az-unit) * .5);
+  --az-shadow:0 1px 3px rgb(var(--az-primary-rgb) / .16);
+  --az-ease:cubic-bezier(.2,.7,.2,1);
 }
 *{box-sizing:border-box;margin:0;padding:0}
-html,body{height:100%;overflow:hidden;background:#f1eafc;font-family:var(--font);color:var(--ink)}
+html,body{height:100%;overflow:hidden;background:var(--az-silver);font-family:var(--az-font);font-weight:var(--az-w-regular);color:var(--az-text)}
 body.nocursor,body.nocursor *{cursor:none!important}
+:focus-visible{outline:3px solid var(--az-blue);outline-offset:3px}
 
-#stage{position:fixed;inset:0;background:linear-gradient(135deg,#efe5ff,#dbe6ff)}
+#stage{position:fixed;inset:0;background:var(--az-silver)}
 /* Source media is only a pixel source; the single canvas draws everything. */
 #cam,#still{position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none}
 #fx{position:absolute;inset:0;width:100%;height:100%;display:block}
 
-#countdown{position:fixed;inset:0;z-index:15;display:flex;align-items:center;justify-content:center;pointer-events:none;
-  font-size:42vh;font-weight:900;color:#fff;text-shadow:0 0 40px var(--p3),0 0 90px var(--mag)}
-#countdown[hidden],#photo[hidden]{display:none}
-#photo{position:fixed;right:3vw;bottom:5vh;z-index:16;width:30vw;padding:1.2vh;border-radius:20px;background:#fff;
-  box-shadow:0 0 60px rgba(180,75,224,.8);transform:rotate(-2deg);animation:pop .5s}
-#photo img{width:100%;display:block;border-radius:12px}
-#photo div{text-align:center;font-weight:700;color:var(--p1);padding-top:1vh;font-size:2.4vh}
-@keyframes pop{from{transform:scale(.6) rotate(-8deg);opacity:0}}
+/* Pills and cards: white, Purple text, 8 px blur (D17); body.lowgpu drops the blur */
+.glass{background:rgb(255 255 255 / .92);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:var(--az-line);box-shadow:var(--az-shadow)}
+body.lowgpu .glass,body.lowgpu #help{backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--az-white)}
 
-.glass{background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
-  border:1px solid rgba(255,255,255,.9);box-shadow:0 8px 40px rgba(122,43,209,.28),0 0 0 1px rgba(180,75,224,.15)}
+/* Logo chip, bottom-right (p.24). Image >= 60 px and >= 1.6 units; clear space 0.5 h is the chip padding. No shadow, filter or transform (D1). */
+#brand{position:fixed;right:var(--az-margin);bottom:var(--az-margin);z-index:5;display:flex;flex-direction:column;align-items:stretch;
+  padding:calc(var(--az-logo-h) * .5);border-radius:calc(var(--az-logo-h) * .5);background:var(--az-white);border:var(--az-line);
+  padding-bottom:calc(var(--az-logo-h) * .39);   /* fix2 N9: 28 px at 1080p under the label, matching the gap the eye reads above the divider */
+  box-shadow:none;filter:none;transform:none}
+#brand img{height:var(--az-logo-h);width:auto;display:block;align-self:flex-start}
+#wordmark{font-weight:var(--az-w-black);font-size:var(--az-2y);line-height:1}
+#wordmark[hidden]{display:none}
+/* Department lockup: the divider sits exactly one clear-space (0.5 h) below the logo, the label below it; nothing enters the logo's clear zone. */
+.brand-div{display:block;height:1px;margin-top:calc(var(--az-logo-h) * .5);background:var(--az-primary)}
+.brand-dept{display:block;margin-top:calc(var(--az-logo-h) * .25);font-size:max(18px,calc(var(--az-unit) * .5));line-height:var(--az-lh-head);font-weight:var(--az-w-bold);white-space:nowrap;color:var(--az-text)}
 
-#brand{position:fixed;top:2.2vh;left:2.4vw;z-index:5;display:flex;align-items:center;
-  padding:.6vh 1.4vw;border-radius:999px;background:rgba(255,255,255,.8);
-  box-shadow:0 0 30px rgba(180,75,224,.55)}
-#brand img{height:6.5vh;display:block}
-#brand:has(img){padding:.8vh 1.2vw}
-#wordmark{font-weight:800;font-size:3.6vh;letter-spacing:.02em;
-  background:linear-gradient(90deg,var(--p1),var(--p3) 60%,var(--mag));-webkit-background-clip:text;background-clip:text;color:transparent}
+/* ==LOGO-LIGHT== one calm light that travels the whole pill outline. The only glowing element in this corner.
+   The logo bitmap and #brand itself are untouched. CSS only. Reduced motion / body.calm: no light.
+   fix2 N6 (DESIGN_REVIEW_v3_rc1: the 60 deg arc was invisible from kiosk distance): a 90 deg arc riding the pill border, 4 px stroke,
+   Electric Blue fading to transparent over the tail 30 deg, opacity .85, 9 s per lap, linear; plus a 12 px bloom at .25 behind the
+   arc only (the same arc, blurred). Keeps running while faces are locked (owner ruling). */
+@property --az-a{syntax:"<angle>";inherits:false;initial-value:0deg}
+#brand{--orb-w:max(4px,calc(var(--az-unit) * .09))}
+.brand-halo{display:none}
+.brand-orbit{position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:.85}
+.brand-orbit i,.brand-orbit::before{position:absolute;inset:0;border-radius:inherit;padding:var(--orb-w);
+  background:conic-gradient(from var(--az-a),transparent 0deg,transparent 270deg,var(--az-blue) 300deg,var(--az-blue) 358deg,transparent 360deg);
+  -webkit-mask:linear-gradient(var(--az-white) 0 0) content-box,linear-gradient(var(--az-white) 0 0);-webkit-mask-composite:xor;
+  mask:linear-gradient(var(--az-white) 0 0) content-box exclude,linear-gradient(var(--az-white) 0 0);
+  animation:az-orbit 9s linear infinite}
+.brand-orbit::before{content:"";filter:blur(12px);opacity:.29}   /* .29 x .85 = .25 bloom */
+@keyframes az-orbit{from{--az-a:0deg}to{--az-a:360deg}}
+@media (prefers-reduced-motion:reduce){.brand-orbit{display:none}}
+body.calm .brand-orbit{display:none}
+/* ==/LOGO-LIGHT== */
 
-#chip{position:fixed;top:2.6vh;right:2.4vw;z-index:5;padding:1vh 1.6vw;border-radius:999px;font-size:2.4vh;transition:opacity .5s}
-#chip b{font-variant-numeric:tabular-nums;color:var(--p2)}
+/* Countdown chip, top-right */
+#chip{position:fixed;top:var(--az-margin);right:var(--az-margin);z-index:5;display:flex;align-items:baseline;gap:.6em;padding:1vh 1.6vw;border-radius:999px;
+  font-size:var(--az-y);transition:opacity .3s var(--az-ease)}
+#chip b{font-size:var(--az-2y);font-weight:var(--az-w-black);font-variant-numeric:tabular-nums}
 body.idle #chip{opacity:0}
 
-#idle{position:fixed;inset:0;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;
-  text-align:center;pointer-events:none;opacity:0;transition:opacity .9s}
+/* Status pill, bottom-left (D16). Text comes from the app; dot shape + colour show the state, no animation. */
+#status{position:fixed;left:var(--az-margin);bottom:var(--az-margin);z-index:6;display:flex;align-items:center;gap:.5em;
+  padding:1vh 1.6vw;border-radius:999px;font-size:var(--az-2y);line-height:1.15;color:var(--az-text);
+  background:rgb(255 255 255 / .92);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:var(--az-line);box-shadow:var(--az-shadow);
+  white-space:nowrap;transition:opacity .15s var(--az-ease);pointer-events:none}
+body.lowgpu #status{backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--az-white)}
+#status:empty,#status.hide{opacity:0}
+#status::before{content:"";flex:none;width:.6em;height:.6em;border-radius:50%;box-sizing:border-box;border:.12em solid var(--az-mid);background:transparent}
+/* boot: dashed ring */
+body[data-boot="init"] #status::before,body[data-boot="camera"] #status::before,body[data-boot="detector"] #status::before{border-style:dashed}
+/* detect: searching = Blue ring, candidate = Blue ring with core, locked = solid Purple, none = Silver bar */
+body[data-detect="searching"] #status::before{border-color:var(--az-blue);border-style:solid;background:transparent}
+body[data-detect="candidate"] #status::before{border-color:var(--az-blue);border-style:solid;background:var(--az-blue);box-shadow:inset 0 0 0 .1em var(--az-white)}
+body[data-detect="locked"] #status::before{border-color:var(--az-primary);border-style:solid;background:var(--az-primary)}
+body[data-detect="none"] #status::before{width:.8em;height:.16em;border-radius:.08em;border:0;background:var(--az-mid)}
+/* failed: Orange square (important information, small accent only) */
+body[data-boot^="failed"] #status::before{width:.6em;height:.6em;border-radius:.1em;border:0;background:var(--az-hl-orange)}
+body[data-boot^="failed"] #status{border-color:var(--az-hl-orange)}
+
+/* Hero idle (only when the scene pack fails to load): static, opacity fade only (D12) */
+#idle{position:fixed;inset:0;z-index:4;display:flex;align-items:center;justify-content:center;pointer-events:none;opacity:0;transition:opacity .6s var(--az-ease)}
 body.idle #idle{opacity:1}
 body:not(.running) #idle{display:none}
-.idle-top{font-size:3.4vh;font-weight:600;color:var(--p1);letter-spacing:.04em}
-#idle h1{font-size:9.5vh;line-height:1.05;font-weight:800;margin:1vh 0;
-  background:linear-gradient(90deg,var(--p1),var(--p2) 45%,var(--mag));-webkit-background-clip:text;background-clip:text;color:transparent;
-  filter:drop-shadow(0 0 18px rgba(255,255,255,.95)) drop-shadow(0 4px 18px rgba(122,43,209,.4))}
-.year{font-size:26vh;line-height:1;font-weight:900;letter-spacing:.04em;
-  background:linear-gradient(180deg,#fff 0%,#e7d2ff 35%,var(--p3) 70%,var(--p2));-webkit-background-clip:text;background-clip:text;color:transparent;
-  filter:drop-shadow(0 0 30px rgba(180,75,224,.85)) drop-shadow(0 6px 0 rgba(75,17,150,.35));animation:pulse 3.5s ease-in-out infinite}
-.count{margin-top:2vh;padding:1.4vh 3vw;border-radius:24px;font-size:5vh;font-weight:700;font-variant-numeric:tabular-nums;color:var(--p1)}
-.hint{margin-top:3vh;font-size:3.2vh;font-weight:600;color:var(--p1);animation:bob 2.4s ease-in-out infinite}
-@keyframes pulse{50%{transform:scale(1.035)}}
-@keyframes bob{50%{transform:translateY(-1vh)}}
+.idle-panel{display:flex;flex-direction:column;align-items:center;text-align:center;padding:var(--az-unit) calc(2 * var(--az-unit));border-radius:var(--az-r)}
+.idle-top{font-size:var(--az-2y);font-weight:var(--az-w-regular)}
+#idle h1{font-size:var(--az-4y);line-height:var(--az-lh-head);font-weight:var(--az-w-bold);margin:1vh 0;color:var(--az-text)}
+.year{font-size:20vh;line-height:1;font-weight:var(--az-w-black);color:var(--az-text)}
+.count{margin-top:1.5vh;padding:1vh 2vw;border-radius:999px;font-size:var(--az-2y);font-weight:var(--az-w-black);font-variant-numeric:tabular-nums;border:var(--az-line)}
+.hint{margin-top:2vh;font-size:var(--az-2y);font-weight:var(--az-w-black)}
 
-#greeting{position:fixed;left:50%;bottom:4vh;transform:translate(-50%,2vh);z-index:5;padding:1.2vh 2.6vw;border-radius:999px;
-  font-size:3vh;font-weight:700;color:var(--p1);white-space:nowrap;opacity:0;transition:.6s}
-body.running:not(.idle) #greeting{opacity:1;transform:translate(-50%,0)}
+/* Group greeting (design review B2): top-centre lane, one line, only while app.js sets .show (>= 2 faces, 6 s per group change).
+   In 300 ms cubic-bezier(.2,.7,.2,1), out 400 ms. Width stays clear of the countdown chip on the right. */
+/* fix2 N14: the greeting pill takes the chip's height (measured by app.js as --hud-chip-h), so the two read as one aligned top row */
+#greeting{position:fixed;left:50%;top:var(--az-margin);transform:translateX(-50%);z-index:5;width:max-content;box-sizing:border-box;min-height:var(--hud-chip-h,0px);display:flex;align-items:center;justify-content:center;max-width:calc(100vw - 2 * var(--az-margin) - 50vw);
+  padding:1vh 1.6vw;border-radius:999px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  font-size:min(var(--az-2y),1.4vw);line-height:var(--az-lh-head);font-weight:var(--az-w-bold);text-align:center;opacity:0;transition:opacity .4s var(--az-ease)}
+body.running:not(.idle) #greeting.show{opacity:1;transition:opacity .3s cubic-bezier(.2,.7,.2,1)}
+/* fix2 N19: fallback lanes for the group greeting (picked by app.js): top-left, or top-right under the chip */
+#greeting.lane-l{left:var(--az-margin);transform:none}
+#greeting.lane-r{left:auto;right:var(--az-margin);top:calc(var(--az-margin) + var(--hud-chip-h, 0px) + var(--az-unit));transform:none}
+/* HUD avoidance (B3): a pill a costume runs into fades out (220 ms) and comes back in 400 ms once clear; the logo pill never fades */
+#status.covered,#chip.covered,body.running:not(.idle) #greeting.covered{opacity:0;transition:opacity .22s var(--az-ease)}
+/* M7: no status pill over idle scenes (the scene is the status); it returns with the first candidate */
+body.idle.scenes-on #status{opacity:0}
+body.calm #greeting,body.calm #status,body.calm #chip{transition:none}
+/* BUGHUNT B3: portrait / narrow screens. The grid unit follows the SHORT edge (THEME.unit), so sizes never outgrow the width;
+   the HUD becomes one stack so nothing intersects: chip top-right, greeting below it (full width, wraps), logo pill bottom-right,
+   status pill right-aligned directly above the logo pill. --hud-chip-h / --hud-brand-h are measured by app.js on resize. */
+@media (orientation:portrait),(max-width:700px){
+  :root{--az-unit:calc(100vmin / 24);--az-y:2.2vmin;--az-2y:4.4vmin;--az-4y:8.8vmin}
+  #greeting{top:calc(var(--az-margin) + var(--hud-chip-h, 0px) + var(--az-unit));max-width:calc(100vw - 2 * var(--az-margin));white-space:normal;font-size:var(--az-2y)}
+  #status{left:auto;right:var(--az-margin);bottom:calc(var(--az-margin) + var(--hud-brand-h, 0px) + var(--az-unit));font-size:var(--az-2y)}
+  .brand-dept{font-size:max(12px, calc(var(--az-unit) * .5))}
+}
+/* phones only (< 700 px wide): the 60 px logo minimum would fill the whole width; 40 px keeps the pill inside the margins.
+   Brand deviation noted in HANDOVER_P2 (not a kiosk size). */
+@media (max-width:700px){:root{--az-logo-h:max(40px, calc(1.6 * var(--az-unit)))}}
 
-.screen{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;
-  background:radial-gradient(circle at 30% 20%,#f4e9ff,#d9e4ff 60%,#f6dcff)}
+/* Cards and full-screen panels */
+.screen{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:var(--az-silver)}
 .screen[hidden]{display:none}
 body.running #start{display:none}
-#help{background:rgba(240,230,255,.7);backdrop-filter:blur(6px)}
-.card{padding:5vh 5vw;border-radius:36px;text-align:center;max-width:80vw}
-.card-brand{font-size:4vh;font-weight:800;letter-spacing:.02em;background:linear-gradient(90deg,var(--p1),var(--mag));-webkit-background-clip:text;background-clip:text;color:transparent}
-.card h2{font-size:6vh;margin:1.5vh 0;color:var(--p1)}
-.card p{font-size:3vh;margin-bottom:3vh}
-.card small{display:block;margin-top:3vh;font-size:2vh;opacity:.7}
-.card ul{list-style:none;font-size:3vh;line-height:1.9;text-align:left}
-kbd{display:inline-block;min-width:4vh;padding:0 1vh;border-radius:8px;text-align:center;background:#fff;border:1px solid var(--p3);font-family:inherit;font-weight:700;color:var(--p2)}
-button.big{font:700 4vh var(--font);padding:2vh 6vw;border:0;border-radius:999px;color:#fff;cursor:pointer;
-  background:linear-gradient(90deg,var(--p1),var(--p2) 50%,var(--mag));box-shadow:0 0 40px rgba(180,75,224,.7);transition:transform .2s}
-button.big:hover{transform:scale(1.06)}
+#help{background:rgb(237 237 237 / .92);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.screen:not([hidden]) > .card{animation:az-rise .18s var(--az-ease)}
+.card{padding:var(--az-unit) calc(2 * var(--az-unit));border-radius:var(--az-r);text-align:left;max-width:80vw;max-height:92vh;overflow:auto;font-size:var(--az-2y);line-height:var(--az-lh-head)}
+.card-brand{font-size:var(--az-2y);font-weight:var(--az-w-black)}
+.card h2{font-size:var(--az-4y);line-height:var(--az-lh-head);font-weight:var(--az-w-bold);margin:1vh 0 1.5vh}
+.card p{font-size:var(--az-2y);line-height:1.25;margin-bottom:2.5vh}
+.card small{display:block;margin-top:2.5vh;font-size:var(--az-y);line-height:1.3;font-weight:var(--az-w-regular)}
+.card ul{list-style:none;font-size:3.2vh;line-height:1.55;columns:2;column-gap:3vw}
+.card li{break-inside:avoid}
+#msg ol{font-size:var(--az-2y)!important;line-height:1.25!important;margin:1vh 0 2.5vh!important}
+kbd{display:inline-block;min-width:4vh;padding:0 1vh;border-radius:calc(var(--az-r) * .5);text-align:center;background:var(--az-white);border:1px solid var(--az-mid);font-family:inherit;font-weight:var(--az-w-bold);color:var(--az-text)}
+button.big{font:var(--az-w-bold) var(--az-2y) var(--az-font);padding:1.6vh 3vw;border:0;border-radius:999px;color:var(--az-white);background:var(--az-primary);cursor:pointer;transition:background-color .12s var(--az-ease)}
+button.big:hover{background:var(--az-mid)}
+#loadFail{margin-top:2vh;padding:1.5vh 1.5vw;border:2px solid var(--az-hl-orange);border-radius:calc(var(--az-r) * .5);background:var(--az-white);font-size:var(--az-y);line-height:1.4;font-weight:var(--az-w-bold);text-align:left}
 
+/* Settings gear, top-left, invisible until hover/focus (C3) */
 body.nocursor #gear,body.nocursor #toast{opacity:0;pointer-events:none}
-#gear{position:fixed;right:1.2vw;bottom:1.2vh;z-index:30;opacity:.08;transition:opacity .3s}
+#gear{position:fixed;left:var(--az-margin);top:var(--az-margin);z-index:30;opacity:0;transition:opacity .3s var(--az-ease)}
 #gear:hover,#gear:focus-within{opacity:1}
-.gbtn{width:4.4vh;height:4.4vh;border-radius:50%;border:0;background:#fff;color:var(--p2);font-size:2.6vh;cursor:pointer;box-shadow:0 0 14px rgba(180,75,224,.6)}
-.gpanel{display:none;position:absolute;right:0;bottom:5.5vh;width:24vh;padding:1vh;border-radius:16px;flex-direction:column;gap:.6vh}
+.gbtn{width:calc(var(--az-unit) * 1.5);height:calc(var(--az-unit) * 1.5);min-width:48px;min-height:48px;border-radius:50%;border:var(--az-line);background:var(--az-white);color:var(--az-primary);cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0}
+.gbtn svg,.exit-x svg{width:32px;height:32px;display:block}
+.gpanel{display:none;position:absolute;left:0;top:calc(var(--az-unit) * 1.5 + 1vh);width:34vh;padding:1.2vh;border-radius:var(--az-r);flex-direction:column;gap:.8vh}
 #gear:hover .gpanel,#gear:focus-within .gpanel{display:flex}
-.gpanel button,.gpanel select{font:600 1.8vh var(--font);padding:.8vh 1vh;border-radius:10px;border:1px solid rgba(180,75,224,.35);background:#fff;color:var(--p1);cursor:pointer;text-align:left}
-.gpanel button.on{background:var(--p2);color:#fff}
+.gpanel button,.gpanel select{font:var(--az-w-bold) 2.4vh var(--az-font);padding:1vh 1.2vh;border-radius:calc(var(--az-r) * .5);border:1px solid var(--az-mid);background:var(--az-white);color:var(--az-text);cursor:pointer;text-align:left;transition:background-color .12s var(--az-ease)}
+.gpanel button:hover,.gpanel select:hover{background:var(--az-silver)}
+.gpanel button.on{background:var(--az-primary);color:var(--az-white)}
+.gpanel select:empty{display:none}
+.gpanel label{font-size:var(--az-y);font-weight:var(--az-w-regular)}
 
-#toast{position:fixed;left:50%;top:10vh;transform:translateX(-50%);z-index:40;padding:1vh 2vw;border-radius:999px;font-size:2.4vh;font-weight:600}
+#toast{position:fixed;left:50%;top:var(--az-margin);transform:translateX(-50%);z-index:40;padding:1vh 2vw;border-radius:999px;font-size:var(--az-2y);font-weight:var(--az-w-regular)}
 #toast[hidden]{display:none}
+#toast:not([hidden]){animation:az-fade .15s var(--az-ease)}
+
+/* Exit-fullscreen X (section 15), kiosk, settings card */
+.exit-x{position:fixed;top:16px;right:16px;z-index:35;width:56px;height:56px;border-radius:50%;display:none;align-items:center;justify-content:center;cursor:pointer;padding:0;color:var(--az-primary);transition:opacity .3s var(--az-ease)}
+body.fs .exit-x{display:flex}
+body.nocursor .exit-x{opacity:0;pointer-events:none}
+body.kiosk .exit-x{display:none!important}
+body.running.settings #start{display:flex}
+body.scenes-on #idle{display:none}
+
+/* Photo countdown and preview, bottom-right above the logo chip */
+#countdown{position:fixed;inset:0;z-index:15;display:flex;align-items:center;justify-content:center;pointer-events:none;isolation:isolate;
+  font-size:36vh;line-height:1;font-weight:var(--az-w-black);font-variant-numeric:tabular-nums;color:var(--az-white)}
+#countdown::before{content:"";position:absolute;z-index:-1;width:56vh;height:56vh;border-radius:50%;background:var(--az-primary)}
+#countdown.tick{animation:az-tick .4s var(--az-ease)}
+#countdown[hidden],#photo[hidden]{display:none}
+#photo{position:fixed;right:var(--az-margin);bottom:calc(var(--az-margin) + 2 * var(--az-logo-h) + var(--az-unit));z-index:16;width:30vw;padding:1.2vh;border-radius:var(--az-r);
+  background:var(--az-white);border:var(--az-line);box-shadow:var(--az-shadow);animation:az-photo .32s cubic-bezier(.34,1.56,.64,1)}
+#photo img{width:100%;display:block;border-radius:calc(var(--az-r) * .5)}
+#photo div{text-align:center;font-weight:var(--az-w-bold);padding-top:1vh;font-size:var(--az-2y)}
+
+@keyframes az-rise{from{opacity:0;transform:translateY(8px)}}
+@keyframes az-fade{from{opacity:0}}
+@keyframes az-photo{from{opacity:0;transform:scale(.92)}}
+@keyframes az-tick{0%{opacity:0;transform:scale(1.12)}30%{opacity:1}100%{opacity:1;transform:none}}
+
+/* Debug panel (<pre id="bootlog">, created by app.js with an inline style, hence !important). Off by default (app.js sets hidden),
+   never under ?kiosk=1. Docked bottom-left above the status pill, left of the greeting column, so it cannot touch the logo pill, banner or HUD. */
+body.kiosk #bootlog,#bootlog[hidden]{display:none!important}
+#bootlog{position:fixed!important;left:var(--az-margin)!important;top:auto!important;right:auto!important;bottom:calc(var(--az-margin) + 9.5vh)!important;z-index:7!important;
+  width:max-content!important;max-width:24vw!important;max-height:38vh!important;overflow:hidden!important;padding:1vh 1vw!important;margin:0!important;
+  font-size:max(11px,1.3vh)!important;background:rgb(255 255 255 / .94)!important;color:var(--az-text)!important;border:var(--az-line)!important;border-radius:calc(var(--az-r) * .5)!important}
+body:not(.running) #bootlog,body:has(#msg:not([hidden])) #bootlog,body:has(#help:not([hidden])) #bootlog{bottom:var(--az-margin)!important;max-height:14vh!important;z-index:25!important}
+#gear:hover ~ #bootlog,#gear:focus-within ~ #bootlog{visibility:hidden}
+@media (max-width:599px),(max-aspect-ratio:1/1){#bootlog{display:none!important}}   /* phone / portrait: no room, use the console and window.__bootLog */
+
+/* Reduced motion: nothing animates (OS setting or ?calm=1 -> body.calm) */
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+body.calm,body.calm *,body.calm *::before,body.calm *::after{animation:none!important;transition:none!important}

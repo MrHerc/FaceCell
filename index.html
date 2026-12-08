@@ -4,11 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Azercell · Yeni il güzgüsü 2027</title>
-  <meta name="theme-color" content="#6a1fb5">
+  <meta name="theme-color" content="#5C2483">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="css/app.css">
 </head>
-<body>
+<!-- Body classes (C5): idle running settings fs kiosk nocursor scenes-on calm lowgpu.
+     Body data attributes: data-boot = init|camera|detector|running|failed:<reason>; data-detect = searching|candidate|locked|none. -->
+<body class="idle" data-boot="init" data-detect="none">
   <main id="stage">
     <!-- Source elements are never shown; everything is drawn onto the single canvas -->
     <video id="cam" playsinline muted autoplay></video>
@@ -16,26 +18,35 @@
     <canvas id="fx"></canvas>
   </main>
   <div id="countdown" hidden></div>
-  <div id="photo" hidden><img id="photoImg" alt="Şəkil"><div>Şəkil yükləndi 📸</div></div>
+  <div id="photo" hidden><img id="photoImg" alt="Şəkil"><div>Şəkil yükləndi</div></div>
 
-  <!-- Brand: official logo is used if assets/logo.png exists, otherwise the text wordmark -->
+  <!-- Brand: official logo is used if assets/logo.webp exists, otherwise the text wordmark. Unmodified, no festive add-on (D1). -->
   <header id="brand">
     <img id="logo" src="assets/logo.webp" alt="Azercell" hidden
          onload="this.hidden=false;document.getElementById('wordmark').hidden=true" onerror="this.remove()">
     <span id="wordmark">Azercell</span>
+    <span class="brand-div" aria-hidden="true"></span>
+    <span class="brand-dept">Security Department</span>
+    <i class="brand-halo" aria-hidden="true"></i>
+    <i class="brand-orbit" aria-hidden="true"><i></i></i>
   </header>
 
   <div id="chip" class="glass"><span class="chip-l">2027-yə</span> <b id="chipTime">--</b></div>
 
+  <!-- Detection status pill: text is written by the app (Azerbaijani), styling follows body[data-boot] and body[data-detect] -->
+  <div id="status" role="status" aria-live="polite"></div>
+
   <section id="idle">
-    <div class="idle-top">Azercell ailəsi sizə</div>
-    <h1>Yeni iliniz mübarək!</h1>
-    <div class="year">2027</div>
-    <div class="count glass" id="countBig">--</div>
-    <div class="hint">Kameraya yaxınlaş 🎄</div>
+    <div class="idle-panel glass">
+      <div class="idle-top">Azercell ailəsi sizə</div>
+      <h1>Yeni iliniz mübarək!</h1>
+      <div class="year">2027</div>
+      <div class="count" id="countBig">--</div>
+      <div class="hint">Kameraya yaxınlaş</div>
+    </div>
   </section>
 
-  <div id="greeting" class="glass">Azercell ailəsi sizə Yeni iliniz mübarək deyir! 🎉</div>
+  <div id="greeting" class="glass">Azercell ailəsi sizə Yeni iliniz mübarək deyir!</div>
 
   <section id="start" class="screen">
     <div class="card glass">
@@ -47,7 +58,7 @@
     </div>
   </section>
 
-  <section id="msg" class="screen" hidden>
+  <section id="msg" class="screen" hidden role="alert">
     <div class="card glass">
       <h2 id="msgTitle">Xəta</h2>
       <p id="msgText"></p>
@@ -63,30 +74,45 @@
         <li><kbd>M</kbd> güzgü rejimi</li>
         <li><kbd>P</kbd> foto an: 3-2-1, sonra şəkil</li>
         <li><kbd>S</kbd> dərhal şəkil (PNG)</li>
-        <li><kbd>1</kbd>–<kbd>6</kbd> geyimi seç, <kbd>0</kbd> təsadüfi</li>
+        <li><kbd>1</kbd>–<kbd>7</kbd> geyimi seç (7 = Günəş), <kbd>0</kbd> təsadüfi</li>
         <li><kbd>B</kbd> arxa fon dəyişimi</li>
-        <li><kbd>A</kbd> səs effektləri</li>
+        <li><kbd>E</kbd> elflər rejimi</li>
+        <li><kbd>V</kbd> növbəti kamera</li>
+        <li><kbd>D</kbd> texniki jurnal (debug)</li>
+        <li><kbd>,</kbd> <kbd>.</kbd> əvvəlki / sonrakı geyim</li>
         <li><kbd>H</kbd> bu kömək</li>
       </ul>
     </div>
   </section>
 
   <div id="gear">
-    <button class="gbtn" aria-label="Ayarlar">⚙</button>
+    <button class="gbtn" aria-label="Ayarlar"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 14h6M22 14h18M8 24h16M32 24h8M8 34h10M26 34h14"/><circle cx="18" cy="14" r="4"/><circle cx="28" cy="24" r="4"/><circle cx="22" cy="34" r="4"/></svg></button>
     <div class="gpanel glass">
       <button data-act="fs">Tam ekran (F)</button>
       <button data-act="mirror">Güzgü (M)</button>
       <button data-act="bg">Arxa fon (B)</button>
-      <button data-act="sound">Səs (A)</button>
       <button data-act="photo">Foto an (P)</button>
       <button data-act="shot">Şəkil (S)</button>
       <select id="costumeSel" aria-label="Geyim"></select>
+      <select id="camSel" aria-label="Kamera"></select>
       <button data-act="help">Kömək (H)</button>
     </div>
   </div>
 
+  <button id="exitFs" class="exit-x glass" aria-label="Tam ekrandan çıx"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 12l24 24M36 12L12 36"/></svg></button>
+
   <div id="toast" class="glass" hidden></div>
 
   <script type="module" src="js/app.js"></script>
+  <script>
+    // dead-page guard: if the module graph never started (server sends .js as text/plain, file missing), say so instead of a silent card
+    setTimeout(function () {
+      if (window.__nycamLoaded) return;
+      var s = document.querySelector('#start .card'); if (!s) return;
+      var d = document.createElement('div'); d.id = 'loadFail';
+      d.textContent = 'Səhifənin skriptləri yüklənmədi (js/app.js). Səbəb adətən serverdir: .js faylı yanlış tipdə verilir. Qovluqda bu əmrlə başladın: python -c "import http.server as h;h.SimpleHTTPRequestHandler.extensions_map.update({\'.js\':\'text/javascript\',\'.mjs\':\'text/javascript\',\'.wasm\':\'application/wasm\'});h.test(h.SimpleHTTPRequestHandler,port=8080)" və səhifəni yeniləyin (Ctrl+F5).';
+      s.appendChild(d);
+    }, 4000);
+  </script>
 </body>
 </html>

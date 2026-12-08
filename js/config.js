@@ -2,32 +2,48 @@
 const CDN_VER = '0.10.14';
 const CDN = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${CDN_VER}`;
 const GCS = 'https://storage.googleapis.com/mediapipe-models';
+const U = (p) => new URL('../' + p, import.meta.url).href; // repo-root relative, valid in workers too
 
 export const CFG = {
   // [library module, wasm folder] pairs, tried in order
+  // [ESM bundle (main thread), wasm folder, CJS bundle (classic worker)]
   libs: [
-    ['./vendor/tasks-vision/vision_bundle.mjs', './vendor/tasks-vision/wasm'],
-    [`${CDN}/vision_bundle.mjs`, `${CDN}/wasm`],
+    [U('vendor/tasks-vision/vision_bundle.mjs'), U('vendor/tasks-vision/wasm'), U('vendor/tasks-vision/vision_bundle_classic.js')],  // the CJS bundle renamed to .js (MIME check for importScripts)
+    [`${CDN}/vision_bundle.mjs`, `${CDN}/wasm`, `${CDN}/vision_bundle.cjs`],
   ],
-  faceModels: [
-    './models/face_landmarker.task',
-    `${GCS}/face_landmarker/face_landmarker/float16/1/face_landmarker.task`,
-  ],
-  segModels: [
-    './models/selfie_segmenter.tflite',
-    `${GCS}/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite`,
-  ],
-  maxFaces: 6,
-  idleMs: 2000,          // no face for this long -> screensaver
+  faceModels: [U('models/face_landmarker.task'), `${GCS}/face_landmarker/face_landmarker/float16/1/face_landmarker.task`],
+  segModels: [U('models/selfie_segmenter.tflite'), `${GCS}/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite`],
+  maxFaces: 10,
+  minDet: 0.25, minPres: 0.3,
+  idleMs: 2000,          // no face for this long -> idle scenes / screensaver
   holdMs: 1500,          // keep a lost face's costume this long
-  match: 0.18,           // max nose distance (fraction of width) to match a track
-  ema: 0.55,             // smoothing factor (higher = snappier)
-  // Playful "bald -> sun" heuristic (no extra model). The strip above the forehead counts as skin when its
-  // median RGB is within baldDist of the forehead colour AND brightness differs by < baldLum (0..255).
-  // Very short light hair can trigger it. Needs baldFrames consecutive detections.
-  baldDist: 42,
-  baldLum: 38,
-  baldFrames: 10,
+  leaveAfterMs: 1100,    // face unseen this long -> LEAVE animation (v3: was 600; fade now ends exactly at holdMs, so a far face that flickers keeps its costume)
+  leaveMs: 400,
+  confirmHits: 2, confirmMs: 700,
+  farConfirmMs: 1200,    // v3 D8: confirm window for a far candidate (w < farFrac), the small-tile sweep revisits it every 0.6-0.9 s
+  bodyMaxW: 2.8,         // v3 conductor ruling: shoulder-level body pieces at most 2.8 face widths (sprite bbox); hats/collars uncapped.
+                         // Body pieces are drawn under a clip that excludes every tracked face oval, so they never cover a neighbour's face. 0 = no cap.
+  lockLeadMs: 140,       // v3 D7: costume pieces and tag start 140 ms after confirm, when the reticle lock snap is at t 0.6
+  ghostMs: 45000,        // static-ghost suppression: unchanged face for this long fades out (?ghost=0 off, ?ghost=<s>)
+  farFrac: 0.12,         // a face narrower than this share of the source width counts as "far"
+  fovY: 63 * Math.PI / 180,
+  maxSrc: [2560, 1440],  // source frames are capped to this before detection (v3; the governor lowers it per level, see levels[].src)
+  budgetMs: 60,          // worker stops running jobs of a plan after this
+  // Governor levels (4.4). enter if cycleMs EMA > enter; tileEvery = run a tile on every Nth odd frame (0 = only with no tracks)
+  levels: [
+    // small = small-face tiles per odd cycle while nobody is tracked (v3); src = longest source side kept for detection
+    { enter: 0, full: [1280, 720], tileEvery: 1, maxRoi: 6, numFaces: 10, seg: true, rafSkip: 1, small: 3, src: 2560 },
+    { enter: 45, full: [960, 540], tileEvery: 4, maxRoi: 4, numFaces: 10, seg: false, rafSkip: 1, small: 2, src: 1920 },
+    { enter: 60, full: [720, 405], tileEvery: 8, maxRoi: 3, numFaces: 8, seg: false, rafSkip: 2, small: 1, src: 1920 },
+    { enter: 80, full: [640, 360], tileEvery: 0, maxRoi: 2, numFaces: 6, seg: false, rafSkip: 3, small: 0, src: 1280 },
+  ],
+  dprMax: 2, canvasMaxW: 2560,
+  ema: 0.55,
+  // Playful "bald -> sun" heuristic (no extra model). Strict: RGB distance <= dist, luminance gap <= lum,
+  // skin-hued strip (hue within `hue` degrees of the forehead, saturation >= sat), `frames` consecutive detections.
+  winkSwap: false,       // F1: true (or ?wink=swap) swaps eyeBlinkLeft/Right if a real wink shows the star on the wrong eye
+  bald: { dist: 20, lum: 20, hue: 18, sat: 0.18 },
+  baldFrames: 20,
   // 2027-01-01 00:00 Asia/Baku (UTC+4, no DST) = 2026-12-31 20:00 UTC
   target: Date.UTC(2026, 11, 31, 20, 0, 0),
 };

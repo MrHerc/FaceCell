@@ -1,0 +1,14 @@
+{
+ "fps": 21,
+ "n": 124,
+ "fw": 301,
+ "fh": 300,
+ "cols": 12,
+ "rows": 11,
+ "dur": 5.923,
+ "manH": 296,
+ "feetCx": 150,
+ "src": "clip.mp4",
+ "keyer": "selfie_segmenter CPU, lo .35 hi .75 mix .6 feather 1.5",
+ "delegate": "CPU"
+}
