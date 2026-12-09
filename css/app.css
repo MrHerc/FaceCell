@@ -211,6 +211,27 @@ body:not(.running) #bootlog,body:has(#msg:not([hidden])) #bootlog,body:has(#help
 #gear:hover ~ #bootlog,#gear:focus-within ~ #bootlog{visibility:hidden}
 @media (max-width:599px),(max-aspect-ratio:1/1){#bootlog{display:none!important}}   /* phone / portrait: no room, use the console and window.__bootLog */
 
+/* ==AON== v3.2 "Camera always on": toggle button at the screen edge opposite the stage + the side stage (js/aon/stage.js).
+   Button: 44 px, white circle, Purple SVG camera; ON = Purple fill. Hidden under ?kiosk=1 unless ?aon=1 (then it fades with the cursor like
+   the gear); in kiosk it is revealed by hovering its spot or by keyboard focus. Stage layer sits above the camera canvas and below the HUD. */
+/* v3.2 design review M1/M2: both left-edge buttons are --edge-btn square (48 px at 1080p, scales with --az-unit like the HUD, 96 px at 4K),
+   16 px gap at 1080p (scaled: --edge-btn / 3). The camera-off button sits directly under this one (js/camera_mode.js). */
+:root{--edge-btn:max(48px,calc(var(--az-unit) * 1.0667))}
+.aon-btn{position:fixed;left:calc(var(--az-unit) * .5);top:50%;transform:translateY(-50%);z-index:30;width:var(--edge-btn);height:var(--edge-btn);padding:0;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--az-primary);border:var(--az-line);background:var(--az-white);
+  opacity:0;transition:opacity .3s var(--az-ease),background-color .12s var(--az-ease),color .12s var(--az-ease)}
+.aon-btn svg{width:calc(var(--edge-btn) * .58);height:calc(var(--edge-btn) * .58);display:block}
+body.aon-side-left .aon-btn{left:auto;right:calc(var(--az-unit) * .5)}
+@media (orientation:portrait),(max-width:700px){.aon-btn{top:30%}}   /* portrait: the stage is a bottom strip, keep the button above it */
+body:not(.running) .aon-btn{display:none}
+body.aon-show .aon-btn{opacity:.85}
+body.aon-show.nocursor .aon-btn{opacity:0}
+.aon-btn:hover,.aon-btn:focus-visible{opacity:1!important}
+.aon-btn[aria-pressed="true"]{background:var(--az-primary);color:var(--az-white);border-color:var(--az-primary)}
+#aonStage{position:fixed;display:none;z-index:3;overflow:hidden;pointer-events:none;background:var(--az-silver);border-radius:var(--az-r);box-shadow:0 0 0 1px var(--az-tint-40)}
+#aonStage canvas{position:absolute;left:0;top:0;display:block}
+/* ==/AON== */
+
 /* Reduced motion: nothing animates (OS setting or ?calm=1 -> body.calm) */
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 body.calm,body.calm *,body.calm *::before,body.calm *::after{animation:none!important;transition:none!important}

@@ -10,6 +10,7 @@ import { createDetectOverlay, toCanvas } from './detect_overlay.js';
 import { clampDt, isCalm, motionInfo } from './motion.js';
 import { THEME } from './theme.js';
 import { ambient, ambientEnabled, createAmbient } from './ambient.js';
+import { createCameraMode, LABEL as CAM_LABEL } from './camera_mode.js';
 
 window.__nycamLoaded = true;                        // read by the dead-page guard in index.html
 const $ = (id) => document.getElementById(id);
@@ -59,6 +60,8 @@ let lastFrameT = 0, fps = 0, frameNo = 0, lastFaceT = -1e9, idle = true, idleA =
 let level = 0, cycleEma = 0, lastLevelChange = 0, lowSince = 0, renderEma = 0, renderHighSince = 0;
 let rawFaces = { full: 0, tile: 0, roi: 0 }, jobCounts = { full: 0, tile: 0, roi: 0 }, lastDetectMs = 0, detKind = '-', delegate = '?', dbgFaces = [], lastRaw = null;
 let backdrop = null;
+// v3.2 camera-off mode (js/camera_mode.js): ?camera=off|on > localStorage > on. Off = scenes only, getUserMedia is never called.
+const camMode = createCameraMode({ search: location.search, onToggle: (off) => setCameraOff(off) });
 
 // ---------- helpers ----------
 function toast(text, ms = 2200) {
@@ -180,6 +183,32 @@ async function startCamera(deviceId, only) {
 }
 let camMuteT = 0;
 function stopCamera() { if (stream) { stream.getTracks().forEach((t) => { t.onended = null; t.onmute = null; t.stop(); }); stream = null; } }
+// v3.2 camera off: release everything that touches the camera (tracks stop -> LED off), stop the detector, clear tracks/costumes,
+// and feed the render loop a virtual (flat Silver) source so only the scene rotation shows. Safe to call when nothing is open.
+function leaveCamera() {
+  stopCamera(); clearInterval(camRetry); camRetry = null; clearTimeout(camMuteT); camMuteT = 0; frozenT = 0;
+  if (detector) { detector.close(); detector = null; }
+  try { cam.pause(); } catch (_) { /* ignore */ }
+  cam.srcObject = null; cam.removeAttribute('src');
+  src = { el: null, w: 1920, h: 1080, video: false, virtual: true };
+  if (tracker) makeTracker();                          // drops every track and costume assignment
+  pendingSparks.length = 0; lastFaceT = -1e9; idle = true; state.bg = false; maskReady = false; detKind = '-'; gpuNote = '';
+  syncUI();
+}
+async function setCameraOff(off) {                     // called by camera_mode.js after the choice is stored
+  clearInterval(autoRetryT);
+  setTimeout(() => { if (typeof aonSync === 'function') aonSync(); }, 0);   // merge: stop / restart the always-on stage with the camera
+  if (off) {
+    leaveCamera(); $('msg').hidden = true; $('toast').hidden = true;
+    document.body.classList.add('running'); document.body.classList.remove('settings');
+    state.running = true; lastResultT = performance.now(); setBoot('running');
+    toast(CAM_LABEL.off);
+  } else {
+    toast(CAM_LABEL.on);
+    while (booting) await sleep(100);
+    if (!camMode.off) await boot();                    // existing open chain: camera ladder + detector
+  }
+}
 function onCamLost() {
   if (camRetry) return;
   toast('Kamera əlaqəsi kəsildi, yenidən qoşulur…', 4000);
@@ -195,7 +224,7 @@ setInterval(() => {
   lastCT = cam.currentTime;
 }, 2000);
 async function cycleCamera() {                        // key V
-  if (SRC || MOCK || !state.running) return;
+  if (SRC || MOCK || !state.running || camMode.off) return;
   const devs = await listCameras();
   if (devs.length < 2) return toast('Başqa kamera tapılmadı');
   const i = devs.findIndex((d) => d.deviceId === camInfo.deviceId), next = devs[(i + 1) % devs.length];
@@ -213,7 +242,7 @@ async function startDetector() {
   const mode = WORKER === '0' ? 'main' : WORKER === '1' ? 'worker' : 'auto';
   detector = createDetector({
     libs: CFG.libs, faceModelUrls: CFG.faceModels, segModelUrls: CFG.segModels,
-    options: { numFaces: CFG.maxFaces, minDet: CFG.minDet, minPres: CFG.minPres, delegate: 'GPU', bald: CFG.bald, forceGpuFail: T_GPUFAIL, forceMime: T_NOWORKER_MIME },
+    options: { numFaces: CFG.maxFaces, minDet: CFG.minDet, minPres: CFG.minPres, delegate: 'GPU', bald: CFG.bald, ...CFG.detOpts, forceGpuFail: T_GPUFAIL, forceMime: T_NOWORKER_MIME },
   }, mode, (m) => bl('Detektor', 'info', m));
   const r = await detector.init();
   detKind = detector.kind; delegate = r.delegate || '?';
@@ -291,7 +320,7 @@ function handleResult(res, t0, n) {
 
 async function pump() {
   for (;;) {
-    if (!state.running || !src || !tracker) { await sleep(100); continue; }
+    if (!state.running || !src || !tracker || camMode.off) { await sleep(100); continue; }
     try { await cycle(); } catch (e) { if (e && e.busy) await sleep(16); else { console.warn('cycle', e); await sleep(300); } }
     await nextRaf();
   }
@@ -331,11 +360,13 @@ async function boot1() {
     if (!tracker) { makeTracker(); fillSelect(); }
     const detTry = async () => { try { return await timed('Model (detektor)', startDetector); } catch (e) { await sleep(1500); return timed('Model (2-ci cəhd)', startDetector); } };
     setBoot('camera');
-    const camP = timed('Kamera', startSource).then((v) => { if (bootState === 'camera') setBoot('detector'); return v; });
-    const [cr, dr] = await Promise.allSettled([camP, detTry()]);
+    const OFF = camMode.off;                          // v3.2: camera off -> no getUserMedia, no model load
+    const camP = OFF ? Promise.resolve() : timed('Kamera', startSource).then((v) => { if (bootState === 'camera') setBoot('detector'); return v; });
+    const [cr, dr] = await Promise.allSettled([camP, OFF ? Promise.resolve() : detTry()]);
     if (cr.status === 'rejected') err = cr.reason;
     else if (dr.status === 'rejected') { err = dr.reason || new Error('model'); err.stage = 'model'; err.shortMsg = String(err.message || err).slice(0, 140); }
-    if (!err) await timed('Geyimlər', () => Promise.all(costumes.slice(0, 3).map((c) => renderer.prepareCostume(c))));
+    if (!err && camMode.off) { leaveCamera(); bl('Kamera söndürülüb', 'info', 'getUserMedia çağırılmadı'); }   // also catches "C" pressed while booting
+    else if (!err) await timed('Geyimlər', () => Promise.all(costumes.slice(0, 3).map((c) => renderer.prepareCostume(c))));
     // fix2 N1: the Plaza clip man is a pre-cut sprite sheet (no runtime segmenter), so nothing is pre-warmed here any more.
   } catch (e) { err = e; }
   if (err) {
@@ -354,7 +385,7 @@ async function boot1() {
   state.running = true; lastResultT = performance.now();
   setBoot('running');
   probeAmbient();
-  fillCamSel();
+  fillCamSel();                                       // no-op while the camera is off
   requestWake();
 }
 
@@ -379,7 +410,7 @@ function probeAmbient() {
 
 // gear panel camera picker (P1 added <select id="camSel">)
 async function fillCamSel() {
-  const s = $('camSel'); if (!s || SRC || MOCK) return;
+  const s = $('camSel'); if (!s || SRC || MOCK || camMode.off) return;
   try {
     const devs = await listCameras();
     s.innerHTML = devs.map((d, i) => `<option value="${d.deviceId}">${(d.label || 'Kamera ' + (i + 1)).replace(/[<>&"]/g, '')}</option>`).join('');
@@ -409,7 +440,7 @@ async function restartDetector() {
   lastResultT = performance.now();
   await boot();
 }
-setInterval(() => { if (state.running && !document.hidden && !MOCK && performance.now() - lastResultT > 10000) restartDetector(); }, 2000);
+setInterval(() => { if (state.running && !document.hidden && !MOCK && !camMode.off && performance.now() - lastResultT > 10000) restartDetector(); }, 2000);
 
 // scheduled reload at 04:00 Baku (= 00:00 UTC). Not near New Year (target -10 min .. +6 h): a reload loses fullscreen.
 (function scheduleReload() {
@@ -630,12 +661,13 @@ function tick(now) {
   resize(); computeLayout();
   tracker.step(dt, now);
   if (tracker.count(now, CFG.holdMs) > 0 && !FORCE_IDLE) lastFaceT = now;
-  idle = FORCE_IDLE || now - lastFaceT > CFG.idleMs;
+  idle = !(aonOn && !camMode.off) && (FORCE_IDLE || now - lastFaceT > CFG.idleMs);   // camera off wins over always-on (merge v32-camoff)   // v3.2: camera always on keeps the live view, never idle scenes
   document.body.classList.toggle('idle', idle);
   idleA += ((idle ? 1 : 0) - idleA) * Math.min(1, dt * (idle ? 3 : 9)); // back to the camera within ~0.4 s
   const ffs = FORCE_IDLE ? [] : tracker.faceFrames(now, layout, state.mirror, 1, level);
   renderFrame(now, dt, ffs, raw * 1000);
   hudAvoid(now, ffs);
+  if (aonOn) { const kk = canvas.clientWidth / Math.max(1, W); aonFaces = ffs.map((f) => { const b = f.box, q = f.bb || [b.x, b.y, b.x + b.w, b.y + b.h]; return { x0: Math.min(q[0], b.x) * kk, y0: Math.min(q[1], b.y) * kk, x1: Math.max(q[2], b.x + b.w) * kk, y1: Math.max(q[3], b.y + b.h) * kk }; }); }
   const ms = performance.now() - t0;
   renderEma += (ms - renderEma) * 0.1;
   // render governor: > 12 ms for 2 s -> lower the DPR cap
@@ -648,10 +680,34 @@ function tick(now) {
     // v3 C6 hooks
     boot: bootState, detect: overlay.detect, motion: { calm: isCalm(), dtMax: motionInfo.dtMax }, overlayMs: overlay.stats.overlayMs,
     ambient: { on: amb.on, forced: amb.forced, probeMs: amb.probeMs, reason: amb.reason, ms: ambMs },
+    camera: camMode.off ? 'off' : 'on',
   };
   renderer.stats.overlayMs = overlay.stats.overlayMs;
   window.__nycamDbg = { tracker, renderer, state, costumes, getRaw: () => lastRaw, layout, scenes, reactions };
 }
+
+// ---------- v3.2 camera always on (button + key K; framework in js/aon/stage.js, docs in README.md "Kamera həmişə açıq") ----------
+// ON: no idle scenes (tick forces idle=false), no scene click-advance; the side stage plays vignettes. OFF: exactly the old behaviour.
+const AON_KEY = 'nycam.aon';
+let aon = null, aonFaces = [];
+let aonOn = (() => { const q = qs.get('aon'); if (q === '1') return true; if (q === '0') return false; try { return localStorage.getItem(AON_KEY) === '1'; } catch (e) { return false; } })();
+function aonSync() {
+  document.body.classList.toggle('aon', aonOn);
+  $('aonBtn').setAttribute('aria-pressed', String(aonOn));
+  if (aon) aon.set(aonOn && !camMode.off);           // merge: no stage while the camera is off
+}
+function toggleAon() {
+  if (document.body.classList.contains('camoff')) return;   // merge note of v32-camoff: K / button do nothing while the camera is off
+  aonOn = !aonOn; try { localStorage.setItem(AON_KEY, aonOn ? '1' : '0'); } catch (e) { /* private mode */ }
+  aonSync(); toast(aonOn ? 'Kamera həmişə açıq: aktiv' : 'Kamera həmişə açıq: söndürüldü');
+}
+if (!KIOSK || qs.get('aon') === '1') document.body.classList.add('aon-show');
+if (qs.get('aonside') === 'left') document.body.classList.add('aon-side-left');
+$('aonBtn').addEventListener('click', toggleAon);
+import('./aon/stage.js').then((m) => {
+  aon = m.createAon({ side: qs.get('aonside') === 'left' ? 'left' : 'right', rotS: Number(qs.get('aonrot')) || 40, mods: (qs.get('aonmods') || '').split(',').filter(Boolean), getFaces: () => aonFaces });
+  aonSync();
+}).catch((e) => { console.warn('aon stage unavailable', e); });
 
 // ---------- capture ----------
 function download(blob) {
@@ -740,6 +796,7 @@ window.addEventListener('keydown', (e) => {
   if (c === 'KeyF') toggleFs(); else if (c === 'KeyM') actions.mirror(); else if (c === 'KeyS') actions.shot();
   else if (c === 'KeyB') toggleBg(); else if (c === 'KeyH') actions.help(); else if (c === 'KeyP') photoMoment();
   else if (c === 'KeyE') toggleElf();
+  else if (c === 'KeyK') toggleAon();
   else if (c === 'KeyD' && !KIOSK) { DEBUG = !DEBUG; renderBootLog(); }
   else if (c === 'KeyV') cycleCamera();
   else if (c === 'Digit0' || c === 'Numpad0') { if (state.elfParty) { state.elfParty = false; tracker.setElfParty(false); } force(null); }
@@ -773,7 +830,7 @@ $('startBtn').addEventListener('click', begin);
 // v3.1 owner request: a click / tap anywhere advances the idle scene queue (the manager's own 1.5 s crossfade). Clicks on buttons,
 // the settings panel, cards, the X button or form controls are ignored; while faces are tracked scenes are hidden, so this only moves the queue.
 window.addEventListener('pointerup', (e) => {
-  if (!state.running || !scenes || !scenes.next) return;
+  if (!state.running || !scenes || !scenes.next || aonOn) return;
   if (e.target.closest && e.target.closest('button, a, input, select, label, #gear, #exitFs, .screen, .card, #photo')) return;
   scenes.next(); window.__nycamClicks = (window.__nycamClicks || 0) + 1;
 });
@@ -784,7 +841,7 @@ requestAnimationFrame(tick);
 pump();
 
 // auto-start: test/mock modes, or when the camera permission is already granted (kiosk reload)
-if (SRC || MOCK) boot();
+if (SRC || MOCK || camMode.off) boot();               // camera off: no start button step, scenes show directly
 else if (navigator.permissions && navigator.permissions.query) {
   navigator.permissions.query({ name: 'camera' }).then((p) => { if (p.state === 'granted') boot(); }).catch(() => {});
 }

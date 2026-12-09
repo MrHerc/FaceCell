@@ -3,6 +3,7 @@
 // Sprites are rasterised once into 3 mip levels; nothing is created per frame.
 
 import { THEME } from './theme.js';
+import { CFG } from './config.js';
 import { Spring, follow, smooth, isCalm } from './motion.js';
 
 const MIP_MAX = 1024;
@@ -65,27 +66,40 @@ export function createRenderer(opts = {}) {
   const base = opts.assetBase || 'assets/';
   const sprites = new Map();           // file -> {state, nw, nh, mips:[{w,h,c}]}
   const springs = new Map();           // `${id}:${piece}` -> {sp, used}
-  let anim = null, frameNo = 0, safeBottom = 0; // safeBottom: canvas y of the bottom banner's top edge (0 = none)
+  let anim = null, frameNo = 0, safeBottom = 0, curW = 1920; // safeBottom: canvas y of the bottom banner's top edge (0 = none)
   const stats = { pieces: 0, faces: 0, ms: 0, lastMip: 0, lastDrawW: 0, spritesLoaded: 0 };
 
-  function loadSprite(file) {
-    let s = sprites.get(file);
+  // v3.2 perf: the contact shadows of body pieces (fix2 N4) and hats (v3.2) are baked into the cached mips once, in sprite units,
+  // instead of ctx.shadowBlur on every draw (mock=10 render went 24 -> 68-178 ms in software mode). Blur and offset are fractions of
+  // the sprite width, picked so they match the old per-frame values at the fitted size (body ~3.5 faceW wide, hat ~2.3 faceW).
+  // The shadow now turns with the piece (it was always straight down); at a tilted head that is the correct contact direction.
+  const SHADOW = {
+    body: { color: 'rgba(92,36,131,.18)', blur: 0.04 / 3.5, dy: 0.015 / 3.5 },
+    hat: { color: 'rgba(58,21,102,.30)', blur: 0.035 / 2.3, dy: 0.02 / 2.3 },
+  };
+  function loadSprite(file, shadow = null) {
+    const key = shadow ? `${file}|${shadow}` : file;
+    let s = sprites.get(key);
     if (s) return s;
-    s = { state: 'loading', nw: 0, nh: 0, mips: [] }; sprites.set(file, s);
+    s = { state: 'loading', nw: 0, nh: 0, pad: 0, mips: [] }; sprites.set(key, s);
+    const sh = shadow && SHADOW[shadow];
     const img = new Image();
     img.onload = () => {
       const nw = img.naturalWidth || 300, nh = img.naturalHeight || 300;
       const long = Math.max(nw, nh);
       const baseL = Math.min(MIP_MAX, Math.max(long, 512));   // rasterise small SVGs up to 512 for crisp scaling
       const k = baseL / long;
+      const pad = sh ? Math.ceil(nw * (2.2 * sh.blur + sh.dy)) : 0;   // room for the blur outside the sprite (natural units)
       for (const f of [1, 0.5, 0.25]) {
-        const w = Math.max(8, Math.round(nw * k * f)), h = Math.max(8, Math.round(nh * k * f));
-        const c = document.createElement('canvas'); c.width = w; c.height = h;
-        const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(img, 0, 0, w, h);
-        s.mips.push({ w, h, c });
+        const w = Math.max(8, Math.round(nw * k * f)), h = Math.max(8, Math.round(nh * k * f)), pp = Math.round(pad * k * f);
+        const c = document.createElement('canvas'); c.width = w + 2 * pp; c.height = h + 2 * pp;
+        const x = c.getContext('2d'); x.imageSmoothingQuality = 'high';
+        if (sh) { x.shadowColor = sh.color; x.shadowBlur = sh.blur * w; x.shadowOffsetX = 0; x.shadowOffsetY = sh.dy * w; }
+        x.drawImage(img, pp, pp, w, h);
+        s.mips.push({ w, h, c });                       // w,h = sprite content size (mip choice); c may be larger by the shadow pad
       }
       s.mips.sort((p, q) => p.w - q.w); // ascending: [1/4, 1/2, 1]
-      s.nw = nw; s.nh = nh; s.state = 'ready'; stats.spritesLoaded++;
+      s.nw = nw; s.nh = nh; s.pad = pad; s.state = 'ready'; stats.spritesLoaded++;
     };
     img.onerror = () => { s.state = 'error'; console.warn('sprite failed', file); };
     img.src = base + file;
@@ -97,8 +111,9 @@ export function createRenderer(opts = {}) {
     for (const p of c.pieces || []) {
       const file = p.sprite || (p.variants && p.variants[p.side || 'left']);
       if (!file || !p.anchors || p.anchors.length < 3 || !p.pts) continue;
-      list.push({ p, file });
-      loadSprite(file);
+      const shadow = p.kind === 'body' ? 'body' : (!p.kind && p.anchors[2] === 'headTop' && p.shadow !== false ? 'hat' : null);
+      list.push({ p, file, key: shadow ? `${file}|${shadow}` : file });
+      loadSprite(file, shadow);
     }
     list.sort((a, b) => (a.p.z || 0) - (b.p.z || 0));
     c._sorted = list; return list;
@@ -120,7 +135,7 @@ export function createRenderer(opts = {}) {
   const SWAP = { left: 'right', right: 'left' };
 const swapName = (n) => n.replace(/^(left|right)/, (m) => SWAP[m]);
 function drawPiece(ctx, ff, item, now, dt, ovalPath, mirror) {
-    const p = item.p, spr = sprites.get(item.file);
+    const p = item.p, spr = sprites.get(item.key || item.file);
     if (!spr || spr.state !== 'ready') return;
     let alpha = ff.alphaFace * yawAlpha(p.visibleYaw, ff.yawDeg);
     if (alpha <= 0.01) return;
@@ -169,6 +184,18 @@ function drawPiece(ctx, ff, item, now, dt, ovalPath, mirror) {
       const tx = S0x + cs * (e - S0x) - sn * (f - S0y), ty = S0y + sn * (e - S0x) + cs * (f - S0y) + dyF * ff.faceW;
       a = na; b = nb; c = nc; d = nd; e = tx; f = ty;
     }
+    // v3.2 fit: hats get a hair allowance (wider band, lifted along the head's up axis) so they sit ON big hair, not inside it;
+    // eye pieces (p.grow) are enlarged about the eye midpoint so they cover glasses the person already wears. Everything is
+    // proportional to faceW (distance proxy), so a far person gets a small costume and a near one a large costume, continuously.
+    // shortcut: the hair allowance is a fixed ratio (no hair mask on the kiosk path); a segmentation probe would adapt it per person.
+    const fit = opts.fit || CFG.fit;
+    if (!p.kind && p.anchors[2] === 'headTop' && fit && p.hairFit !== false) {
+      const hk = fit.hatK * (p.hatK || 1), px = (a0.x + a1.x) / 2, py = (a0.y + a1.y) / 2, ux = a2.x - px, uy = a2.y - py, ul = Math.hypot(ux, uy) || 1, lift = fit.hatLift * ff.faceW;
+      a *= hk; b *= hk; c *= hk; d *= hk; e = px + hk * (e - px) + lift * ux / ul; f = py + hk * (f - py) + lift * uy / ul;
+    } else if (p.grow) {
+      const px = (a0.x + a1.x) / 2, py = (a0.y + a1.y) / 2;
+      a *= p.grow; b *= p.grow; c *= p.grow; d *= p.grow; e = px + p.grow * (e - px); f = py + p.grow * (f - py);
+    }
     // mip choice: smallest level whose width >= naturalW * sqrt(|det|) device px
     const need = spr.nw * Math.sqrt(Math.abs(a * d - b * c));
     let mip = spr.mips[spr.mips.length - 1], lvl = spr.mips.length - 1;
@@ -176,10 +203,14 @@ function drawPiece(ctx, ff, item, now, dt, ovalPath, mirror) {
     stats.lastMip = mip.w; stats.lastDrawW = need;
     // conductor bar (a): a body piece is at most opts.bodyMaxW face widths wide (sprite bbox, CFG 2.8). Wider fits are squeezed
     // horizontally about the chest centre, so the costume stays centred on the person; height is not touched.
-    if (p.kind === 'body' && opts.bodyMaxW) {
+    if (p.kind === 'body' && (opts.bodyMaxW || CFG.fit)) {
       // fix2 N22: 0.5 % under the cap. Each body piece is capped on its own; the lights vest and its bulb overlays differ by a few
       // px in extent, so their union measured 2.81 at a 346 px face. The margin keeps the union <= 2.80.
-      const maxW = opts.bodyMaxW * ff.faceW * 0.995, nw0 = spr.nw, nh0 = spr.nh;
+      // v3.2: body width = faceW x (3.3 far .. 3.7 near), continuous in faceW / viewport width (a near person's shoulders fill more of the frame)
+      const bf = opts.fit || CFG.fit, bk = bf ? bf.bodyW0 + (bf.bodyW1 - bf.bodyW0) * smooth(bf.nearLo, bf.nearHi, ff.faceW / curW) : opts.bodyMaxW;
+      // The temple span shrinks with cos(head yaw) but the shoulders only with cos(body yaw = 0.35 head yaw): undo the difference.
+      const yr = ff.yawDeg * Math.PI / 180, yawK = Math.cos(0.35 * yr) / Math.max(0.55, Math.cos(yr));
+      const maxW = bk * ff.faceW * yawK * 0.995, nw0 = spr.nw, nh0 = spr.nh;
       let xa = 1e9, xb = -1e9;
       for (let k = 0; k < 4; k++) { const px = a * (k & 1 ? nw0 : 0) + c * (k & 2 ? nh0 : 0) + e; if (px < xa) xa = px; if (px > xb) xb = px; }
       if (xb - xa > 1) {
@@ -193,7 +224,7 @@ function drawPiece(ctx, ff, item, now, dt, ovalPath, mirror) {
     // fix2 N4: the torso's top edge sits at the chin anchor + 0.1 faceW (no gap above the real collar, no float under the head)
     if (p.kind === 'body' && A.chin) {
       let top = 1e9; for (let k = 0; k < 4; k++) { const py = b * (k & 1 ? spr.nw : 0) + d * (k & 2 ? spr.nh : 0) + f; if (py < top) top = py; }
-      f += A.chin.y + 0.4 * ff.faceW - top;   // v3.1: shoulder line at chin + 0.4 faceW (was 0.1)
+      f += A.chin.y + ((opts.fit || CFG.fit || { bodyTop: 0.4 }).bodyTop) * ff.faceW - top;   // v3.2: top edge at chin + bodyTop faceW (v3.1: 0.4, v3: 0.1)
     }
     // painted bbox of this face's pieces (canvas px): read by app.js for HUD avoidance and by the QA collision checks
     const W0 = spr.nw, H0 = spr.nh, bb = ff.bb;
@@ -205,14 +236,13 @@ function drawPiece(ctx, ff, item, now, dt, ovalPath, mirror) {
     ctx.save();
     if (p.clipFace && p.kind !== 'body' && ovalPath) ctx.clip(ovalPath, 'evenodd');
     if (p.kind === 'body') {
-      // fix2 N4: torsos are not flat stickers: alpha <= .94 and a soft Purple contact shadow (rgba(92,36,131,.18), blur 0.04 faceW).
-      // Shadow blur is in canvas px and ignores the transform, so it is set once per piece here.
+      // fix2 N4: torsos are not flat stickers: alpha <= .94 and a soft Purple contact shadow (now baked into the mips, see SHADOW)
       alpha = Math.min(alpha, 0.94);
-      ctx.shadowColor = 'rgba(92,36,131,.18)'; ctx.shadowBlur = 0.04 * ff.faceW; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0.015 * ff.faceW;
     }
     ctx.globalAlpha = alpha;
     ctx.setTransform(a, b, c, d, e, f);
-    ctx.drawImage(mip.c, 0, 0, spr.nw, spr.nh);
+    const pd = spr.pad;                                  // shadow pad around the baked sprite (natural units), 0 = none
+    ctx.drawImage(mip.c, -pd, -pd, spr.nw + 2 * pd, spr.nh + 2 * pd);
     ctx.restore();
     stats.pieces++;
   }
@@ -276,7 +306,7 @@ function drawPiece(ctx, ff, item, now, dt, ovalPath, mirror) {
   function drawFaces(ctx, faces, now, dt, W, H, mirror = true) {
     const t0 = performance.now();
     dt = dt > 0 ? Math.min(dt, 1 / 30) : 0;                  // dt 0 (grab()) is allowed, a stalled tab never explodes a spring
-    frameNo++; stats.pieces = 0; stats.faces = faces.length;
+    frameNo++; stats.pieces = 0; stats.faces = faces.length; curW = W || 1920;
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
     const ovalPath = new Path2D();
     // review M4: body pieces never paint over the frame rim (0.4 grid unit); the outer rect of the even-odd clip is the rim's inner edge

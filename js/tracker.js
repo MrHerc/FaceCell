@@ -13,13 +13,18 @@ export function mergeDetections(jobs, sw, sh, cfg, tracks = []) {
       const t = byId.get(j.id), side = Math.max(t.w, t.h), r = w / t.w;
       const pc = Math.hypot((f.box[0] + f.box[2]) / 2 * sw - t.cx, (f.box[1] + f.box[3]) / 2 * sh - t.cy);
       if (pc > 0.6 * side || r < 0.6 || r > 1.6) continue;
+      if (f.low && (pc > 0.35 * side || r < 0.8 || r > 1.25)) continue;     // v3.2: a second-chance fit must match the track's size and place (a part-face fit shrank a 300 px face, qa_v3 six faces)
+    }
+    if (j.kind === 'tile') {                                                 // v3.2: a tile fit inside a much larger tracked face is a fragment of it (low minPres let these through and shrank a 300 px face, qa_v3 six faces)
+      const fx = (f.box[0] + f.box[2]) / 2 * sw, fy = (f.box[1] + f.box[3]) / 2 * sh;
+      if (tracks.some((t) => t.w > 1.4 * w && Math.abs(fx - t.cx) < t.w / 2 && Math.abs(fy - t.cy) < t.h / 2)) continue;
     }
     const asp = w / h;
-    if (asp < 0.45 || asp > 1.5) continue;                                   // sanity: aspect
+    if (asp < 0.4 || asp > 1.7) continue;                                    // sanity: aspect (v3.2: was 0.45-1.5; tilted heads widen the landmark box)
     if (f.box[0] < -0.05 || f.box[1] < -0.05 || f.box[2] > 1.05 || f.box[3] > 1.05) continue;
     if (f.landmarks && f.landmarks.length >= 264 * 3) {                      // sanity: inter-ocular / width
       const L = f.landmarks, io = Math.hypot((L[263 * 3] - L[33 * 3]) * sw, (L[263 * 3 + 1] - L[33 * 3 + 1]) * sh) / w;
-      if (io < 0.2 || io > 0.62) continue;
+      if (io < (f.low ? 0.22 : 0.15) || io > 0.7) continue;                  // v3.2: was 0.2-0.62; a yawed head has a short eye span, second-chance faces stay strict
     }
     all.push({ f, w, h, cx: (f.box[0] + f.box[2]) / 2 * sw, cy: (f.box[1] + f.box[3]) / 2 * sh, from: f.from || j.kind });
   }
@@ -44,7 +49,7 @@ export function mergeDetections(jobs, sw, sh, cfg, tracks = []) {
   for (const d of kept) {
     const pose = derivePose(d.f, sw, sh, { fovY: cfg.fovY, crossCheck: d.from !== 'full' });
     if (!pose) continue;
-    out.push({ pose, cx: d.cx, cy: d.cy, w: d.w, h: d.h, bs: d.f.blendshapes || {}, bald: d.f.bald, from: d.from });
+    out.push({ pose, cx: d.cx, cy: d.cy, w: d.w, h: d.h, bs: d.f.blendshapes || {}, bald: d.f.bald, from: d.from, low: !!d.f.low });
   }
   return out;
 }
@@ -170,13 +175,14 @@ export class Tracker {
         this.tracks.push(t);
       }
       const dt = (now - t.lastHit) / 1000 || 1 / 30;
-      t.hits++; t.lastHit = now; t.lastSeen = now; t.cx = d.cx; t.cy = d.cy; t.w = d.w; t.h = d.h; t.far = d.w < this.cfg.farFrac * d.pose.sw;
+      t.hits++; if (!d.low) t.strong = (t.strong || 0) + 1; t.lastHit = now; t.lastSeen = now; t.cx = d.cx; t.cy = d.cy; t.w = d.w; t.h = d.h; t.far = d.w < this.cfg.farFrac * d.pose.sw;
       if (d.from === 'full') t.lastFullN = n;
       t.sm.update(d.pose, t.hits === 1 ? 1 / 30 : dt); t.vx = t.sm.vel.x; t.vy = t.sm.vel.y; t.vel = t.sm.vel; t.lastUpdate = now;
       for (const k in d.bs) t.bs[k] = t.bs[k] === undefined ? d.bs[k] : t.bs[k] + (d.bs[k] - t.bs[k]) * 0.55;
       if (d.bald === true) t.baldN++; else if (d.bald === false) t.baldN = 0;
       this.ghostCheck(t, d, now);
-      if (!t.confirmed && (t.hits >= this.cfg.confirmHits || (d.from === 'full' && d.w > this.cfg.farFrac * d.pose.sw))) this.confirm(t, now);
+      // v3.2: second-chance (low threshold) hits keep a track alive but cannot confirm it alone: one normal-threshold hit is required (ghost guard)
+      if (!t.confirmed && ((t.hits >= this.cfg.confirmHits && t.strong >= 1) || t.hits >= 6 && t.strong >= 1 || (d.from === 'full' && d.w > this.cfg.farFrac * d.pose.sw))) this.confirm(t, now);
       if (t.confirmed && !t.sun && this.sunIndex >= 0 && t.baldN >= this.cfg.baldFrames) { t.sun = true; t.cos = this.sunIndex; this.onEvent('sun', t); }
     });
   }

@@ -14,7 +14,8 @@ export const CFG = {
   faceModels: [U('models/face_landmarker.task'), `${GCS}/face_landmarker/face_landmarker/float16/1/face_landmarker.task`],
   segModels: [U('models/selfie_segmenter.tflite'), `${GCS}/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite`],
   maxFaces: 10,
-  minDet: 0.25, minPres: 0.3,
+  minDet: 0.15, minPres: 0.2,   // v3.2 (was 0.25 / 0.3): hair, glasses, tilt lower the landmark model's presence score
+  detOpts: { norm: false, retry: true, tileRetry: false },   // v3.2: brightness/contrast normalised detector input for tiles/ROI + low-threshold second chance
   idleMs: 2000,          // no face for this long -> idle scenes / screensaver
   holdMs: 2000,          // v3.1 (was 1500)          // keep a lost face's costume this long
   leaveAfterMs: 1600,    // v3.1 (was 1100)    // face unseen this long -> LEAVE animation (v3: was 600; fade now ends exactly at holdMs, so a far face that flickers keeps its costume)
@@ -23,6 +24,8 @@ export const CFG = {
   farConfirmMs: 2000,    // v3.1 (was 1200)    // v3 D8: confirm window for a far candidate (w < farFrac), the small-tile sweep revisits it every 0.6-0.9 s
   bodyMaxW: 3.2,         // v3 conductor ruling: shoulder-level body pieces at most 2.8 face widths (sprite bbox); hats/collars uncapped.
                          // Body pieces are drawn under a clip that excludes every tracked face oval, so they never cover a neighbour's face. 0 = no cap.
+  // v3.2 costume fit (render.js). All sizes are multiples of the face width, so scale follows distance with no clamps.
+  fit: { bodyW0: 3.3, bodyW1: 3.7, nearLo: 0.06, nearHi: 0.28, bodyTop: 0.26, hatK: 1.14, hatLift: 0.07 },
   lockLeadMs: 140,       // v3 D7: costume pieces and tag start 140 ms after confirm, when the reticle lock snap is at t 0.6
   ghostMs: 45000,        // static-ghost suppression: unchanged face for this long fades out (?ghost=0 off, ?ghost=<s>)
   farFrac: 0.12,         // a face narrower than this share of the source width counts as "far"

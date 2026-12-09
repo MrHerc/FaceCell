@@ -34,8 +34,19 @@ Davamlılıq: kamera ayrılsa avtomatik yenidən qoşulur; 10 saniyə kadr emal 
 | 0 | təsadüfi geyimə qayıt |
 | B | arxa fon dəyişimi (qarlı Azercell səhnəsi) |
 | H | kömək |
+| K | kamera həmişə açıq (yan səhnə), aşağıya bax |
 
 Sol yuxarıda mausu aparanda görünən kiçik ayarlar düyməsi eyni əməliyyatları verir (v3).
+
+## Kamera həmişə açıq (v3.2, KIOSK)
+
+Kiçik kamera düyməsi (ekranın kənarı, orta hissə) və ya **K** düyməsi rejimi açıb-bağlayır. Standart: söndürülüb. Vəziyyət brauzerdə (`localStorage`, açar `nycam.aon`) saxlanır.
+
+- **Açıq:** kamera, üz tapma və geyimlər hər zaman işləyir. Boş səhnələr (Plaza, şaxta baba, yolka) çıxmır, kliklə səhnə dəyişmir. Ekranın sağ tərəfində (eninin ~26 %-i) çərçivəli yan səhnə var: kiçik süjetlər (vignette) hər ~40 saniyədən bir yumşaq keçidlə dəyişir. Üz və ya geyim yan səhnəyə çatanda səhnə solur, sahə boşalandan 1,5 s sonra qayıdır. Şaquli (portrait) ekranda yan səhnə aşağıda zolaq olur. Səhnə logo və geri sayım lövhələrinin üstünə düşmür.
+- **Söndürülüb:** əvvəlki davranış tam qayıdır (boş səhnələr, klik ilə səhnə dəyişimi). Kamera düymə ilə yenidən başlamır.
+- **Düymənin görünməsi:** normal rejimdə kursorla birlikdə 3 s sonra solur. `?kiosk=1` rejimində düymə gizlidir, yalnız yerinin üstünə mausu aparanda və ya Tab ilə fokus alanda görünür; `?kiosk=1&aon=1` ilə isə qalıcı görünür (kursor ilə solur).
+- **URL:** `?aon=1` rejimi açıq başladır, `?aon=0` söndürülü, `?aonside=left` yan səhnəni sola qoyur (düymə sağ kənara keçir). Test: `?aonrot=<san>` dəyişmə intervalı, `?aonmods=a,b` süjet siyahısı.
+- Süjet modullarının yazılması: `js/aon/CONTRACT.md`. Siyahı: `js/aon/manifest.js`.
 
 ## Günəş effekti
 

@@ -46,7 +46,7 @@ export const COSTUMES = [
   mk('santa', 'Şaxta baba', [
     body('coat', 'santa-coat.svg'),
     face('beard', 'santa-beard.svg', JAW, { z: 10 }),
-    hat('hat', 'santa-hat.svg'),
+    hat('hat', 'santa-hat.svg', { idle: { type: 'wiggle', hz: 0.45 } }),
   ]),
   mk('reindeer', 'Maral', [
     body('sweater', 'reindeer-sweater.svg'),
@@ -61,28 +61,28 @@ export const COSTUMES = [
   mk('snowman', 'Qar adamı', [
     body('body', 'snowman-body.svg', { enter: { type: 'grow', duration: 600 } }),
     face('nose', 'carrot-nose.svg', EYES, { z: 14, enter: { type: 'pop-grow', duration: 450 } }),
-    hat('hat', 'top-hat.svg', { enter: { type: 'grow', duration: 700 } }),
+    hat('hat', 'top-hat.svg', { enter: { type: 'grow', duration: 700 }, idle: { type: 'wiggle', hz: 0.4 } }),
   ], { reactions: { ...R_DEFAULT, smile: 'snow' } }),
   mk('party', '2027', [
     body('blazer', 'blazer.svg'),
-    face('glasses', 'glasses-2027.svg', EYES, { z: 14, idle: { type: 'none' } }),
-    hat('hat', 'party-hat.svg', { idle: { type: 'none' } }),
+    face('glasses', 'glasses-2027.svg', EYES, { z: 14, grow: 1.12, idle: { type: 'none' } }),
+    hat('hat', 'party-hat.svg', { idle: { type: 'wiggle', hz: 0.55 } }),
   ]),
   mk('crown', 'Kral', [
     body('robe', 'king-robe.svg'),
-    hat('crown', 'crown.svg', { idle: { type: 'none' } }),
+    hat('crown', 'crown.svg', { idle: { type: 'wiggle', hz: 0.4 } }),
   ], { reactions: { ...R_DEFAULT, brow: 'sparkle' }, sparkles: true }),
   // 6: Günəş, v1 slot 7 (key 7, bald heuristic target). Never in the random pool.
   mk('sun', 'Günəş', [
     body('tunic', 'sun-tunic.svg', { enter: { type: 'puff', duration: 500 }, idle: { type: 'breathe' } }),
-    hat('rays', 'sun-rays.svg', { z: 26, enter: { type: 'puff', duration: 700 }, idle: { type: 'breathe' }, sway: { k: 30, d: 5 } }),
-    hat('disc', 'sun-disc.svg', { z: 30, enter: { type: 'puff', duration: 700 }, idle: { type: 'none' } }),
+    hat('rays', 'sun-rays.svg', { z: 26, shadow: false, enter: { type: 'puff', duration: 700 }, idle: { type: 'breathe' }, sway: { k: 30, d: 5 } }),
+    hat('disc', 'sun-disc.svg', { z: 30, shadow: false, enter: { type: 'puff', duration: 700 }, idle: { type: 'none' } }),
   ], { sun: true, fx: { glow: true }, reactions: { ...R_DEFAULT, smile: 'sparks' } }),
   // 7..: new looks
   mk('snowqueen', 'Qar kraliçası', [
     body('cape', 'queen-cape.svg', { enter: { type: 'fade', duration: 600 } }),
     face('frost', 'frost-cheeks.svg', CHEEKS, { z: 8, idle: { type: 'none' } }),
-    hat('crown', 'ice-crown.svg', { enter: { type: 'fade', duration: 700 }, idle: { type: 'none' } }),
+    hat('crown', 'ice-crown.svg', { enter: { type: 'fade', duration: 700 }, idle: { type: 'wiggle', hz: 0.4 } }),
   ], { reactions: { ...R_DEFAULT, smile: 'snow' } }),
   mk('nutcracker', 'Fındıqqıran', [
     body('jacket', 'nut-jacket.svg'),
@@ -115,7 +115,7 @@ export const COSTUMES = [
   mk('candycane', 'Konfet', [
     body('coat', 'candy-coat.svg', { enter: { type: 'rise', duration: 500 }, idle: { type: 'wiggle', hz: 0.5 } }),
     piece('muffs', 'earmuffs.svg', EARS, { z: 20, sway: { k: 70, d: 7 }, enter: { type: 'rise', duration: 600 }, idle: { type: 'wiggle', hz: 0.6 } }),
-    face('glasses', 'candy-glasses.svg', EYES, { z: 14, enter: { type: 'rise', duration: 500 } }),
+    face('glasses', 'candy-glasses.svg', EYES, { z: 14, grow: 1.12, enter: { type: 'rise', duration: 500 } }),
   ]),
   mk('lights', 'İşıq tacı', [
     ...bulbs(body('vest', 'lights-vest.svg', { enter: { type: 'fade', duration: 300 }, idle: { type: 'breathe' } }), 'lights-vest'),
@@ -123,14 +123,14 @@ export const COSTUMES = [
   ], { reactions: { ...R_DEFAULT, brow: 'sparkle' }, sparkles: true }),
   mk('flame', 'Alov kimi!', [
     body('jacket', 'soot-jacket.svg', { enter: { type: 'puff', duration: 500 }, idle: { type: 'none' } }),
-    hat('back', 'flame-back.svg', { z: 30, enter: { type: 'puff', duration: 700 }, idle: { type: 'flicker', hz: 6 }, sway: { k: 45, d: 4 } }),
-    hat('mid', 'flame-mid.svg', { z: 32, enter: { type: 'puff', duration: 700 }, idle: { type: 'flicker', hz: 8.5 }, sway: { k: 55, d: 4 } }),
-    hat('core', 'flame-core.svg', { z: 34, enter: { type: 'puff', duration: 700 }, idle: { type: 'flicker', hz: 11 }, sway: { k: 65, d: 4 } }),
+    hat('back', 'flame-back.svg', { z: 30, shadow: false, enter: { type: 'puff', duration: 700 }, idle: { type: 'flicker', hz: 6 }, sway: { k: 45, d: 4 } }),
+    hat('mid', 'flame-mid.svg', { z: 32, shadow: false, enter: { type: 'puff', duration: 700 }, idle: { type: 'flicker', hz: 8.5 }, sway: { k: 55, d: 4 } }),
+    hat('core', 'flame-core.svg', { z: 34, shadow: false, enter: { type: 'puff', duration: 700 }, idle: { type: 'flicker', hz: 11 }, sway: { k: 65, d: 4 } }),
   ], { fx: { embers: true, heat: true }, reactions: { ...R_DEFAULT, smile: 'sparks' } }),
   // ORIGINAL character: orange-teal body, ONE square visor, knitted hat with a purple pom-pom, no overalls, no yellow skin.
   mk('helper', 'Qış köməkçisi', [
     body('jacket', 'helper-body.svg', { enter: { type: 'rise', duration: 500 }, idle: { type: 'wiggle', hz: 0.6 } }),
-    face('visor', 'helper-visor.svg', EYES, { z: 16, enter: { type: 'pop-grow', duration: 450 } }),
+    face('visor', 'helper-visor.svg', EYES, { z: 16, grow: 1.1, enter: { type: 'pop-grow', duration: 450 } }),
     hat('hat', 'helper-hat.svg', { z: 28, idle: { type: 'wiggle', hz: 1.0 }, sway: { k: 30, d: 3 } }),
   ], { leave: { type: 'pop' } }),
   mk('gnome', 'Cırtdan', [

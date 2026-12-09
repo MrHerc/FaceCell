@@ -58,16 +58,18 @@ class Detector {
 
   // two FaceLandmarker instances (full frame: numFaces, ROI: 1) on delegate d; ?forceGpuFail=1 makes the GPU attempt fail (QA)
   async createModels(d) {
-    const o = this.opt; let a = null, b = null;
+    const o = this.opt; let a = null, b = null, c = null;
     try {
       if (d === 'GPU' && o.forceGpuFail) throw new Error('GPU test: məcburi xəta');
       const base = { baseOptions: { modelAssetBuffer: this.buf, delegate: d }, runningMode: 'IMAGE', outputFaceBlendshapes: true,
         outputFacialTransformationMatrixes: true, minFaceDetectionConfidence: o.minDet || 0.35, minFacePresenceConfidence: o.minPres || 0.4 };
       a = await this.lib.FaceLandmarker.createFromOptions(this.fileset, { ...base, numFaces: o.numFaces || 10 });
       b = await this.lib.FaceLandmarker.createFromOptions(this.fileset, { ...base, numFaces: 1 });
-    } catch (e) { try { a && a.close(); b && b.close(); } catch (_) { /* ignore */ } throw e; }
-    try { this.lmFull && this.lmFull.close(); this.lmRoi && this.lmRoi.close(); } catch (_) { /* ignore */ }
-    this.lmFull = a; this.lmRoi = b; this.delegate = d;
+      // v3.2: second-chance instance, much lower thresholds (hair, sunglasses, tilt). Only fed brightness/contrast-normalised crops.
+      c = await this.lib.FaceLandmarker.createFromOptions(this.fileset, { ...base, numFaces: 2, minFaceDetectionConfidence: o.lowDet || 0.05, minFacePresenceConfidence: o.lowPres || 0.05 });
+    } catch (e) { try { a && a.close(); b && b.close(); c && c.close(); } catch (_) { /* ignore */ } throw e; }
+    try { this.lmFull && this.lmFull.close(); this.lmRoi && this.lmRoi.close(); this.lmLow && this.lmLow.close(); } catch (_) { /* ignore */ }
+    this.lmFull = a; this.lmRoi = b; this.lmLow = c; this.delegate = d;
   }
 
   // GPU worked at init but fails on a real frame (lost context, remote desktop): rebuild on CPU once
@@ -106,6 +108,7 @@ class Detector {
     try {
       for (const job of msg.plan) {
         if (jobs.length && nowMs() - t0 > (msg.budgetMs || 60)) { skipped++; continue; }
+        job.retryOk = nowMs() - t0 < (msg.budgetMs || 60) * 0.5;
         try { jobs.push(this.runJob(bmp, sw, sh, job)); }
         catch (e) { await this.fallbackCpu(e); jobs.push(this.runJob(bmp, sw, sh, job)); }
       }
@@ -136,16 +139,15 @@ class Detector {
     const t0 = nowMs();
     const [cx, cy, cw, ch] = job.rect, [ow, oh] = job.out;
     const { c, x } = this.canvasFor(ow, oh);
-    x.drawImage(bmp, cx, cy, cw, ch, 0, 0, ow, oh);
+    const o = this.opt, norm = o.norm && job.kind !== 'full';
+    if (norm) this.drawNorm(x, bmp, job.rect, ow, oh); else x.drawImage(bmp, cx, cy, cw, ch, 0, 0, ow, oh);
     const lm = job.kind === 'roi' ? this.lmRoi : this.lmFull;
-    const res = lm.detect(c);
-    const faces = [];
-    const L = res.faceLandmarks || [];
-    for (let i = 0; i < L.length; i++) {
-      const f = this.mapFace(L[i], res.facialTransformationMatrixes && res.facialTransformationMatrixes[i], res.faceBlendshapes && res.faceBlendshapes[i], job, sw, sh);
-      f.bald = this.baldCheck(L[i], x, ow, oh);
-      f.from = job.kind;
-      faces.push(f);
+    let faces = this.collect(lm.detect(c), x, ow, oh, job, sw, sh, false);
+    // v3.2 second chance: nothing found -> same crop, brightness/contrast normalised (detector input only), much lower thresholds.
+    // ROI jobs (a track exists here) always; search tiles too unless the plan is out of budget (job.retryOk === false).
+    if (!faces.length && o.retry !== false && this.lmLow && (job.kind === 'roi' || (job.kind === 'tile' && o.tileRetry && job.retryOk !== false))) {
+      this.drawNorm(x, bmp, job.rect, ow, oh, true);
+      faces = this.collect(this.lmLow.detect(c), x, ow, oh, job, sw, sh, true);
     }
     if (job.kind === 'roi' && faces.length > 1) { // keep the face nearest to the predicted centre
       const px = job.pred ? job.pred[0] : (cx + cw / 2) / sw, py = job.pred ? job.pred[1] : (cy + ch / 2) / sh;
@@ -153,6 +155,31 @@ class Detector {
       faces.sort((a, b) => dd(a) - dd(b)); faces.length = 1;
     }
     return { kind: job.kind, rect: job.rect, id: job.id, faces, ms: nowMs() - t0 };
+  }
+
+  collect(res, x, ow, oh, job, sw, sh, low) {
+    const faces = [], L = res.faceLandmarks || [];
+    for (let i = 0; i < L.length; i++) {
+      const f = this.mapFace(L[i], res.facialTransformationMatrixes && res.facialTransformationMatrixes[i], res.faceBlendshapes && res.faceBlendshapes[i], job, sw, sh);
+      f.bald = low ? null : this.baldCheck(L[i], x, ow, oh);
+      f.from = job.kind; f.low = !!low;
+      faces.push(f);
+    }
+    return faces;
+  }
+
+  // Draw the crop with auto brightness/contrast (mean -> ~118, spread -> ~55) into the detector canvas. Only the detector input is changed.
+  // force = stronger stretch (second chance). The statistics come from a 24x24 thumbnail of the same crop.
+  drawNorm(x, bmp, rect, ow, oh, force) {
+    const [cx, cy, cw, ch] = rect, { c: tc, x: tx } = this.canvasFor(24, 24);
+    tx.drawImage(bmp, cx, cy, cw, ch, 0, 0, 24, 24);
+    const d = tx.getImageData(0, 0, 24, 24).data; let s = 0, s2 = 0; const n = d.length / 4;
+    for (let i = 0; i < d.length; i += 4) { const l = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; s += l; s2 += l * l; }
+    const mean = s / n, sd = Math.sqrt(Math.max(1, s2 / n - mean * mean));
+    const b = Math.max(0.8, Math.min(force ? 2.8 : 2.0, 118 / Math.max(20, mean))), cc = Math.max(1, Math.min(force ? 2.4 : 1.8, 55 / (sd * b)));
+    try { x.filter = `brightness(${b.toFixed(2)}) contrast(${cc.toFixed(2)})`; } catch (_) { /* no filter support: raw input */ }
+    x.drawImage(bmp, cx, cy, cw, ch, 0, 0, ow, oh);
+    try { x.filter = 'none'; } catch (_) { /* ignore */ }
   }
 
   // map crop landmarks + matrix to full-source coordinates (4.3)
@@ -210,7 +237,7 @@ class Detector {
     return ha[1] >= o.sat && hb[1] >= o.sat && hd <= o.hue;
   }
 
-  close() { for (const m of [this.lmFull, this.lmRoi, this.seg]) { try { m && m.close(); } catch (_) { /* ignore */ } } this.lmFull = this.lmRoi = this.seg = null; this.canvases.clear(); }
+  close() { for (const m of [this.lmFull, this.lmRoi, this.lmLow, this.seg]) { try { m && m.close(); } catch (_) { /* ignore */ } } this.lmFull = this.lmRoi = this.lmLow = this.seg = null; this.canvases.clear(); }
 }
 
 self.NYDetector = Detector; self.NYLoadBuf = loadBuf;
