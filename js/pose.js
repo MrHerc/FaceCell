@@ -24,6 +24,11 @@ export const ANCHORS = {
   rightEar: [-8.9, 0.5, -9.0, 'head'],
   leftCheek: [4.8, -0.3, 0.4, 'head'],      // LM 425
   rightCheek: [-4.8, -0.3, 0.4, 'head'],    // LM 205
+  // v3.3 ear plane: three real 3D points of a side-ear frame (base top, base bottom, tip pointing out and slightly back).
+  // Ear pieces fit on these instead of the frontal temple/cheek/eye triangle, which degenerates near yaw 30 (both edges lose their
+  // x extent), so the ear now keeps its shape and turns with the head in frontal AND profile views.
+  leftEarA: [8.7, 2.6, -8.8, 'head'], leftEarB: [8.9, -2.6, -8.8, 'head'], leftEarC: [15.0, 3.6, -11.4, 'head'],
+  rightEarA: [-8.7, 2.6, -8.8, 'head'], rightEarB: [-8.9, -2.6, -8.8, 'head'], rightEarC: [-15.0, 3.6, -11.4, 'head'],
   neckBase: [0, -16.0, -4.0, 'head'],       // chin + 0.35 face heights
   leftShoulder: [19.0, -18.0, -5.0, 'body'],
   rightShoulder: [-19.0, -18.0, -5.0, 'body'],

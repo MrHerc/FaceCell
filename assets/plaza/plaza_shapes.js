@@ -146,7 +146,8 @@ function tree() {
     const [y0, y1, hw] = tiers[k];
     const yb = y1 + 30 + (k === 3 ? 20 : 0), top = y0 - 24 + (k === 0 ? 8 : 0);
     // fix2 N13: solid tiers in Purple / Mid Purple with a Silver outline, so the tree reads as a decorated tree, not a pictogram
-    a.push(sh(P([[cx, top], [cx + hw + 20, yb], [cx - hw - 20, yb]]), k % 2 ? C.purple : C.mid, 1));
+    // v3.3 I3 (R6): every tier Purple. Mid Purple tiers 1 and 3 matched the yolka sky (#7C6EB0 band) and read as half transparent
+    a.push(sh(P([[cx, top], [cx + hw + 20, yb], [cx - hw - 20, yb]]), C.purple, 1));
     a.push(sh(P([[cx, top], [cx - hw - 20, yb], [cx - (hw + 20) * 0.35, yb]]), C.white, 0.08));
     a.push(ln(P([[cx, top], [cx + hw + 20, yb], [cx - hw - 20, yb]]), C.silver, 2.5, 0.9));
     // snow cap along the lower edge (white scallops)

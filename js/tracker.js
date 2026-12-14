@@ -3,6 +3,36 @@ import { derivePose, PoseSmoother, buildFaceFrame, shiftPose } from './pose.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
+// v3.3 plausibility gate. The landmark mesh always looks like a face, but on an object it is distorted: features out of order along the
+// head axis (eyes, nose, mouth, chin), eye span or mouth width out of proportion, nose far off the eye line. Axis = forehead (10) -> chin (152),
+// so roll is free. Bounds are loose on purpose (yaw, tilt, beards, open mouth); second-chance faces use tighter bounds.
+// shortcut: no texture/colour cue, a very face-like poster still passes (the static-ghost fade handles it after ghostMs).
+export function facePlausible(L, sw, sh, low) {
+  const P = (i) => [L[i * 3] * sw, L[i * 3 + 1] * sh];
+  const top = P(10), chin = P(152), H = Math.hypot(chin[0] - top[0], chin[1] - top[1]);
+  if (!(H > 8)) return false;
+  const ux = (chin[0] - top[0]) / H, uy = (chin[1] - top[1]) / H, rx = -uy, ry = ux;
+  const T = (p) => ((p[0] - top[0]) * ux + (p[1] - top[1]) * uy) / H, S = (p) => ((p[0] - top[0]) * rx + (p[1] - top[1]) * ry) / H;
+  const eR = P(33), eL = P(263), nose = P(1), mL = P(61), mR = P(291), lipU = P(13), lipD = P(14);
+  const eyeT = (T(eR) + T(eL)) / 2, noseT = T(nose), mouthT = (T(lipU) + T(lipD)) / 2;
+  const io = Math.abs(S(eL) - S(eR)), mw = Math.abs(S(mL) - S(mR));
+  if (io < 0.18 || io > 1.0) return false;                                 // eye span / head height
+  if (eyeT < 0.1 || eyeT > 0.62) return false;
+  if (noseT < eyeT + (low ? 0.08 : 0.04) || noseT > 0.9) return false;
+  if (mouthT < noseT + (low ? 0.05 : 0.02) || mouthT > 0.97) return false;
+  if (mw < 0.3 * io || mw > 1.8 * io) return false;                        // mouth width / eye span
+  if (Math.abs(T(eR) - T(eL)) > 0.5 * io) return false;                    // eyes level along the head axis (roll is already removed by the axis)
+  const mid = (S(eR) + S(eL)) / 2;
+  if (Math.abs(S(nose) - mid) > (low ? 0.5 : 0.8) * io) return false;      // nose between the eyes (yaw moves it, not out of the eye span)
+  return true;
+}
+
+// jaw width (landmarks 172/397, lower cheeks) / cheek width (234/454): wider jaw relative to cheeks reads as a squarer, more masculine face. Coarse, uncalibrated.
+function jawRatio(L, sw, sh) {
+  const D = (a, b) => Math.hypot((L[a * 3] - L[b * 3]) * sw, (L[a * 3 + 1] - L[b * 3 + 1]) * sh);
+  const c = D(234, 454); return c > 8 ? D(172, 397) / c : 0;
+}
+
 // ---------- merge detections from all jobs of one result ----------
 export function mergeDetections(jobs, sw, sh, cfg, tracks = []) {
   const all = [], byId = new Map(tracks.map((t) => [t.id, t]));
@@ -25,6 +55,7 @@ export function mergeDetections(jobs, sw, sh, cfg, tracks = []) {
     if (f.landmarks && f.landmarks.length >= 264 * 3) {                      // sanity: inter-ocular / width
       const L = f.landmarks, io = Math.hypot((L[263 * 3] - L[33 * 3]) * sw, (L[263 * 3 + 1] - L[33 * 3 + 1]) * sh) / w;
       if (io < (f.low ? 0.22 : 0.15) || io > 0.7) continue;                  // v3.2: was 0.2-0.62; a yawed head has a short eye span, second-chance faces stay strict
+      if (cfg.plaus !== false && !facePlausible(f.landmarks, sw, sh, !!f.low)) continue;   // v3.3: bags, posters, coats
     }
     all.push({ f, w, h, cx: (f.box[0] + f.box[2]) / 2 * sw, cy: (f.box[1] + f.box[3]) / 2 * sh, from: f.from || j.kind });
   }
@@ -49,7 +80,7 @@ export function mergeDetections(jobs, sw, sh, cfg, tracks = []) {
   for (const d of kept) {
     const pose = derivePose(d.f, sw, sh, { fovY: cfg.fovY, crossCheck: d.from !== 'full' });
     if (!pose) continue;
-    out.push({ pose, cx: d.cx, cy: d.cy, w: d.w, h: d.h, bs: d.f.blendshapes || {}, bald: d.f.bald, from: d.from, low: !!d.f.low });
+    out.push({ pose, cx: d.cx, cy: d.cy, w: d.w, h: d.h, bs: d.f.blendshapes || {}, bald: d.f.bald, fore: d.f.fore, lm: d.f.landmarks, from: d.from, low: !!d.f.low });
   }
   return out;
 }
@@ -113,7 +144,7 @@ export class Scheduler {
           const r = T[this.sweepIdx++ % T.length];
           // skip a tile that only contains large tracks freshly updated by the full pass
           const covered = tracks.some((t) => t.w >= 0.12 * sw && n - t.lastFullN <= 6 && t.cx > r[0] && t.cx < r[0] + r[2] && t.cy > r[1] && t.cy < r[1] + r[3]);
-          if (covered && tracks.length < 10) continue;
+          if (covered && tracks.length < 16) continue;
           jobs.push({ kind: 'tile', rect: r, out: [640, 640] }); break;
         }
       }
@@ -180,6 +211,8 @@ export class Tracker {
       t.sm.update(d.pose, t.hits === 1 ? 1 / 30 : dt); t.vx = t.sm.vel.x; t.vy = t.sm.vel.y; t.vel = t.sm.vel; t.lastUpdate = now;
       for (const k in d.bs) t.bs[k] = t.bs[k] === undefined ? d.bs[k] : t.bs[k] + (d.bs[k] - t.bs[k]) * 0.55;
       if (d.bald === true) t.baldN++; else if (d.bald === false) t.baldN = 0;
+      if (typeof d.fore === 'number') t.fore = t.fore === undefined ? d.fore : t.fore + (d.fore - t.fore) * 0.2;   // v3.3 estimate input
+      if (d.lm && !d.low) { const j = jawRatio(d.lm, d.pose.sw, d.pose.sh); if (j) t.jaw = t.jaw === undefined ? j : t.jaw + (j - t.jaw) * 0.1; }
       this.ghostCheck(t, d, now);
       // v3.2: second-chance (low threshold) hits keep a track alive but cannot confirm it alone: one normal-threshold hit is required (ghost guard)
       if (!t.confirmed && ((t.hits >= this.cfg.confirmHits && t.strong >= 1) || t.hits >= 6 && t.strong >= 1 || (d.from === 'full' && d.w > this.cfg.farFrac * d.pose.sw))) this.confirm(t, now);
@@ -206,6 +239,15 @@ export class Tracker {
     t.confirmed = true; t.born = now; t.state = 'ENTER'; t.stateStart = now;
     t.cos = this.elfParty && this.elf.length ? this.leastUsed(this.elf, now, t) : this.leastUsed(this.pool, now, t);
     this.onEvent('new', t);
+  }
+
+  // v3.3 per-face estimate for other modules (nothing is drawn). null while the track has no pose.
+  // { yawDeg, rollDeg, pitchDeg: smoothed head angles; sparseHair 0..1: forehead colour equals the hairline strip (high = bald/sparse/shaved; needs cfg.bald on,
+  //   NOT valid under a hat or for hair the same colour as skin; null if never sampled); male: coarse jaw/cheek width guess 0..1 (weak, wide jaw vs face height; null until ~5 hits) }
+  estimate(t) {
+    const P = t.sm && t.sm.get(); if (!P) return null;
+    const R2D = 180 / Math.PI, sp = t.fore === undefined ? null : clamp(1 - t.fore / 60, 0, 1);
+    return { yawDeg: P.yaw * R2D, rollDeg: P.roll * R2D, pitchDeg: P.pitch * R2D, sparseHair: sp, male: t.jaw === undefined || t.hits < 5 ? null : clamp((t.jaw - 0.78) / 0.14 + 0.5, 0, 1) };
   }
 
   setElfParty(on) {
@@ -277,6 +319,7 @@ export class Tracker {
         vel: { x: t.vel.x * layout.dw / P.sw, y: t.vel.y * layout.dh / P.sh, rollScreen: sgn * t.vel.rollScreen, scale: t.vel.scale }, bs: t.bs, dpr, quality, winkSwap: !!this.cfg.winkSwap,
       }, layout, mirror);
       ff.costumeKey = costume && costume.key;
+      ff.sparseHair = t.fore === undefined || t.hits < 5 ? null : clamp(1 - t.fore / 60, 0, 1);   // v3.3 C hook: same value as estimate().sparseHair, without the cost of a full estimate
       if (t.ghost) { ff.state = 'LEAVE'; ff.stateT = Math.min(1, (now - t.ghostAt) / 1000); ff.ghost = true; }
       out.push(ff);
     }

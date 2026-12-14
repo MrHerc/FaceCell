@@ -12,14 +12,36 @@ import finalMinute from './finalminute.js';
 import celebration from './celebration.js';
 import plaza, { plazaFull } from './plaza.js';
 import yolka from './yolka.js';
+import { FLAGS } from '../config.js';
+import khinkali from './khinkali.js';   // v3.3.2: in ROTATION (36 s loop); ?scene=khinkali still works
+import resilience from './resilience.js';
+import infosec from './infosec.js'; import dominoElves from './dominoElves.js';
+import dominoSnow from './dominoSnow.js'; import penguinChase from './penguinChase.js';
 
 export { ParticlePool };
 // v3 (PLAN_v3 C4): v2 seven + plaza + yolka; plazaFull replaces finalMinute as the -60..+60 s special (D9).
 // finalMinute stays registered and reachable with force('finalMinute') / ?scene=finalMinute, but is no longer routed automatically.
-export const ROTATION = ['torch', 'plaza', 'fireworks', 'aurora', 'snowglobe', 'skislope', 'sleigh', 'window', 'yolka'];
+// v3.3.2: the six former hidden scenes are in the rotation (khinkali, resilience, infosec, dominoElves, dominoSnow, penguinChase),
+// interleaved so no two similar scenes (night sky, snow, domino, table/indoor) sit next to each other. ?scene=<name> still works.
+export const ROTATION = ['torch', 'khinkali', 'plaza', 'fireworks', 'resilience', 'aurora', 'dominoElves', 'snowglobe', 'infosec', 'skislope', 'penguinChase', 'sleigh', 'dominoSnow', 'window', 'yolka'];
 export const SPECIAL = ['plazaFull', 'celebration'];
 export const LEGACY = ['finalMinute'];
-const FACTORY = { torch, fireworks, aurora, snowglobe, skislope, sleigh, window: windowScene, finalMinute, celebration, plaza, plazaFull, yolka };
+const FACTORY = { torch, fireworks, aurora, snowglobe, skislope, sleigh, window: windowScene, finalMinute, celebration, plaza, plazaFull, yolka, khinkali, resilience, infosec, dominoElves, dominoSnow, penguinChase };
+/** Scene metadata. inRotation: scene is in the idle rotation. false = reachable only with ?scene=<id>&idle=1 (or force(id)).
+ *  characterSlots: [{ id, x, y, size, flip }] head positions in 0..1 canvas units (x,y = head centre, size = head height / canvas height,
+ *  flip = faces right-to-left); read by the face swap. Existing scenes declare none. */
+export const SCENE_META = {};
+for (const n in FACTORY) SCENE_META[n] = { inRotation: ROTATION.indexOf(n) >= 0, characterSlots: [] };
+/** Add a scene from a new file: registerScene('cyber', createCyber, { inRotation: false, characterSlots: [...] }).
+ *  Call it before createScenes(). A scene with inRotation:true joins ROTATION only when FLAGS.newScenesInRotation is on. */
+export function registerScene(id, factory, meta = {}) {
+  if (!id || typeof factory !== 'function' || FACTORY[id]) { console.warn('registerScene ignored:', id); return false; }
+  FACTORY[id] = factory;
+  const m = SCENE_META[id] = { inRotation: meta.inRotation === true, characterSlots: meta.characterSlots || [] };
+  if (m.inRotation && FLAGS.newScenesInRotation) ROTATION.push(id);
+  return true;
+}
+export const characterSlots = (id) => (SCENE_META[id] ? SCENE_META[id].characterSlots : []);
 const SCENE_MS = 45000, FADE_IN = 1.5, FADE_OUT = 0.5, XFADE = 1.8, PREWARM_S = 6;
 const DEFAULT_TARGET = Date.UTC(2026, 11, 31, 20, 0, 0); // 2027-01-01 00:00 +04:00
 
@@ -96,7 +118,8 @@ export function createScenes(canvasCtx, opts = {}) {
   }
 
   const mgr = {
-    names: ROTATION.concat(SPECIAL, LEGACY), ready: fontsPromise,
+    names: ROTATION.concat(SPECIAL, LEGACY, Object.keys(FACTORY).filter((n) => ROTATION.indexOf(n) < 0 && SPECIAL.indexOf(n) < 0 && LEGACY.indexOf(n) < 0)), ready: fontsPromise,
+    characterSlots,
     state: { active, next, alpha: 0, idle: false, xf: 0, special: null, overlay: null },
     setIdle(v) { idle = !!v; },
     /** fix2 N16: canvas y below which a live-video special may draw its top row (bottom of the visible HUD pills, set by app.js) */

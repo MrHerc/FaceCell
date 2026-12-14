@@ -207,9 +207,10 @@ function create(shared, full) {
       // 9b sleigh + drones IN FRONT of the facade for the whole pass (all passes, short and full); still behind tree, figures, clip, HUD
       if (sl.m !== 0) {
         setZ(ctx, ZF.front);
-        // fix2 N3: flight line 380 while Santa passes the roof sign (his hat stays below the sign, y > 205), then climbs smoothly to 330
+        // fix2 N3: flight line 380 while Santa passes the roof sign (his hat stays below the sign, y > 205), then climbs smoothly to 290 (v3.3 R3; was 330)
         // before the tree, so the runner (y + 104 * 1.3) stays <= 470 over the tree and never touches the lit star (top y 565)
-        const x = lerp(-800, 2300, sl.u), ph = TAU * 0.3 * st, y = 380 - 50 * sstep(760, 1060, x) + 2.4 * Math.sin(ph);
+        // v3.3 I3 (R3): climb 50 -> 90 px, so the sleigh clears the building corner at x 1060-1080 by 40 px more (y 290 there)
+        const x = lerp(-800, 2300, sl.u), ph = TAU * 0.3 * st, y = 380 - 90 * sstep(760, 1060, x) + 2.4 * Math.sin(ph);
         dbg.sleighX = x; dbg.sleighY = y;
         drawSleighGroup(ctx, x, y, 1.3, 0.03 * Math.cos(ph), st, biq);
       }

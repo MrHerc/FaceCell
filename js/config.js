@@ -4,6 +4,21 @@ const CDN = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${CDN_VER}`;
 const GCS = 'https://storage.googleapis.com/mediapipe-models';
 const U = (p) => new URL('../' + p, import.meta.url).href; // repo-root relative, valid in workers too
 
+// v3.3 feature flags. Defaults keep v3.2 behaviour. URL overrides: ?gesture=1 ?faceSwap=1 ?smokeSanta=0 ?baldGlow=1
+// ?newScenes=1 ?maxFaces=16 ?tags=0. Booleans accept 1/0/true/false/on/off; maxFaces a positive integer.
+const _qs = new URLSearchParams(typeof location !== 'undefined' ? location.search : '');
+const _b = (k, d) => { const v = _qs.get(k); if (v == null) return d; return !/^(0|false|off|no)$/i.test(v); };
+const _n = (k, d) => { const v = Number(_qs.get(k)); return _qs.get(k) != null && Number.isFinite(v) && v >= 1 ? Math.floor(v) : d; };
+export const FLAGS = {
+  gesture: _b('gesture', true),                     // hand open/close photo trigger (v3.3 C: on by default; ?gesture=0 disables). Uses models/hand_landmarker.task if present, else a skin-blob fallback
+  faceSwap: _b('faceSwap', _b('faceswap', false)),  // ?faceswap=1 is accepted too (v3.3 F)
+  smokeSanta: _b('smokeSanta', _b('smoke', true)),  // owner default: true; ?smoke=0 turns it off (v3.3 F)
+  baldGlow: _b('baldGlow', true),                   // v3.3 C: golden halo + caption for sparse hair (?baldGlow=0 disables; ?glowThr=0.75 sets the threshold)
+  newScenesInRotation: _b('newScenes', false),      // new v3.3 scenes join the idle rotation only when true
+  maxFaces: _n('maxFaces', 10),                     // 16 later; not wired into CFG.maxFaces/levels yet (A does that)
+  tags: _b('tags', true),                           // name tags; not wired yet, v3.2 behaviour is always on
+};
+
 export const CFG = {
   // [library module, wasm folder] pairs, tried in order
   // [ESM bundle (main thread), wasm folder, CJS bundle (classic worker)]
@@ -13,7 +28,8 @@ export const CFG = {
   ],
   faceModels: [U('models/face_landmarker.task'), `${GCS}/face_landmarker/face_landmarker/float16/1/face_landmarker.task`],
   segModels: [U('models/selfie_segmenter.tflite'), `${GCS}/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite`],
-  maxFaces: 10,
+  maxFaces: 16,          // v3.3: was 10 (full-frame landmarker numFaces and scheduler tile-skip rule)
+  plaus: true,           // v3.3: landmark-geometry plausibility gate in mergeDetections (objects like bags/posters are not faces); false = off
   minDet: 0.15, minPres: 0.2,   // v3.2 (was 0.25 / 0.3): hair, glasses, tilt lower the landmark model's presence score
   detOpts: { norm: false, retry: true, tileRetry: false },   // v3.2: brightness/contrast normalised detector input for tiles/ROI + low-threshold second chance
   idleMs: 2000,          // no face for this long -> idle scenes / screensaver
@@ -49,6 +65,12 @@ export const CFG = {
   winkSwap: false,       // F1: true (or ?wink=swap) swaps eyeBlinkLeft/Right if a real wink shows the star on the wrong eye
   bald: { dist: 20, lum: 20, hue: 18, sat: 0.18 },
   baldFrames: 20,
+  // v3.3 C. glow: fires when sparseHair (tracker.estimate, 0..1) >= thr for holdMs; shows showMs; once per track per perTrackMs.
+  // v3.3 I3: thr 0.75 -> 0.8. C measured max 0.69 on 40 people with hair (margin 0.06 at 0.75); 0.8 = forehead/strip RGB distance <= 12.
+  glow: { thr: 0.8, holdMs: 2000, showMs: 4000, perTrackMs: 60000, maxYaw: 35, caption: 'Bu gün də çox parlaqsan!' },
+  // v3.3 C. gesture: open hand (>= openN samples) then fist within closeMs; sample every sampleMs on a ~160 px copy of the frame.
+  // model: if models/hand_landmarker.task exists it is used, otherwise the skin-blob fallback (gesture.js). cooldownMs between photos.
+  gesture: { sampleMs: 110, openN: 3, closeMs: 1800, openSolid: 0.84, fistSolid: 0.88, shrink: 0.72, cooldownMs: 8000, countdown: 3, model: '' },   // model: '' = fallback only (no probe, no console error). After placing models/hand_landmarker.task set 'models/hand_landmarker.task' (or ?handModel=1)
   // 2027-01-01 00:00 Asia/Baku (UTC+4, no DST) = 2026-12-31 20:00 UTC
   target: Date.UTC(2026, 11, 31, 20, 0, 0),
 };

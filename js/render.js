@@ -139,6 +139,7 @@ function drawPiece(ctx, ff, item, now, dt, ovalPath, mirror) {
     if (!spr || spr.state !== 'ready') return;
     let alpha = ff.alphaFace * yawAlpha(p.visibleYaw, ff.yawDeg);
     if (alpha <= 0.01) return;
+    if (p.calmHide && isCalm()) return;                       // v3.3: blink-lid layers exist only while the blink animation runs
     const A = ff.anchors, nm = mirror ? p.anchors : p.anchors.map(swapName); // M2: keep det > 0 when mirror is off
     const a0 = A[nm[0]], a1 = A[nm[1]], a2 = A[nm[2]];
     if (!a0 || !a1 || !a2) return;
@@ -179,7 +180,9 @@ function drawPiece(ctx, ff, item, now, dt, ovalPath, mirror) {
     }
     if (alpha <= 0.01) return;
     if (sx !== 1 || rot !== 0 || dyF !== 0) {
-      const cs = Math.cos(rot) * sx, sn = Math.sin(rot) * sx, S0x = a0.x, S0y = a0.y;
+      // v3.3: p.pvPts = pivot of the animation in sprite px (ear base, trunk root, bell hook); default = anchor 0
+      const cs = Math.cos(rot) * sx, sn = Math.sin(rot) * sx, pv = p.pvPts;
+      const S0x = pv ? a * pv[0] + c * pv[1] + e : a0.x, S0y = pv ? b * pv[0] + d * pv[1] + f : a0.y;
       const na = cs * a - sn * b, nc = cs * c - sn * d, nb = sn * a + cs * b, nd = sn * c + cs * d;
       const tx = S0x + cs * (e - S0x) - sn * (f - S0y), ty = S0y + sn * (e - S0x) + cs * (f - S0y) + dyF * ff.faceW;
       a = na; b = nb; c = nc; d = nd; e = tx; f = ty;

@@ -1,6 +1,6 @@
 // Azercell New Year mirror v2. 100% client-side: camera frames never leave the browser, nothing is recorded.
 // Data flow: source -> ImageBitmap -> detector (worker | main) -> merge -> tracker -> pose/anchors -> render.js.
-import { CFG } from './config.js';
+import { CFG, FLAGS } from './config.js';
 import { Tracker, mergeDetections } from './tracker.js';
 import { createRenderer, FALLBACK_COSTUMES, FALLBACK_SUN } from './render.js';
 import { createDetector } from './detector.js';
@@ -11,6 +11,10 @@ import { clampDt, isCalm, motionInfo } from './motion.js';
 import { THEME } from './theme.js';
 import { ambient, ambientEnabled, createAmbient } from './ambient.js';
 import { createCameraMode, LABEL as CAM_LABEL } from './camera_mode.js';
+import { initFeatures, onFrame as featuresOnFrame, onBefore as featuresOnBefore } from './features.js';   // v3.3 hook points
+import './glow.js'; import './gesture.js';   // v3.3 C: features register themselves (flags: baldGlow, gesture)
+import './features/index.js';                                                // v3.3 F: registers faceswap and smokeSanta
+import { setActive as setFaceSwap } from './features/faceswap.js';
 
 window.__nycamLoaded = true;                        // read by the dead-page guard in index.html
 const $ = (id) => document.getElementById(id);
@@ -128,6 +132,7 @@ async function loadOptional() {
     if (qs.get('scene') && scenes.force) { try { scenes.force(qs.get('scene')); } catch (e) { console.warn('scene param ignored', e); } }   // B4: a bad ?scene never disables scenes
     document.body.classList.add('scenes-on');
   } catch (e) { scenes = null; }
+  try { initFeatures({ ctx, state, flags: FLAGS, scenes }); } catch (e) { console.warn('initFeatures failed', e); }
 }
 
 function keyIndex(key, fallback) { const i = costumes.findIndex((c) => c.key === key); return i >= 0 ? i : fallback; }
@@ -270,7 +275,7 @@ async function cycle() {
     const qa = window.__qa || {};                    // QA hooks: window.__qa = { slow: ms, mockN: n }
     const slow = qa.slow != null ? qa.slow : SLOW;
     if (slow) await sleep(slow);
-    const cnt = qa.mockN != null ? qa.mockN : MOCK === 'far' ? 1 : Math.max(1, Math.min(10, Number(MOCK) || 1));
+    const cnt = qa.mockN != null ? qa.mockN : MOCK === 'far' ? 1 : Math.max(1, Math.min(16, Number(MOCK) || 1));
     res = mockResult(cnt, t0, src.w, src.h, { far: MOCK === 'far', size: qs.get('size') ? Number(qs.get('size')) : null, yaw: qs.get('mockYaw') != null ? Number(qs.get('mockYaw')) : null, smileAll: qs.get('smile') === 'all', script: qs.get('mockScript') });
     res.ts = t0;
   } else {
@@ -550,6 +555,17 @@ function hudBottom() {
   for (const id of ['chip', 'greeting']) { const e = $(id); if (!e) continue; const cs = getComputedStyle(e); if (cs.display === 'none' || +cs.opacity < 0.05) continue; const r = e.getBoundingClientRect(); if (r.height && r.top < H / k / 2) y = Math.max(y, r.bottom * k); }
   return y;
 }
+// v3.3 I3 (m4/R4): canvas rects of the visible DOM panels over the live view; the live snow skips flakes that would touch them
+const SNOW_SKIP_IDS = ['chip', 'greeting', 'status', 'aonStage', 'brand'], snowSkip = [];
+function panelRects() {
+  const k = W / Math.max(1, canvas.clientWidth), m = 4 * k; snowSkip.length = 0;
+  for (const id of SNOW_SKIP_IDS) {
+    const e = $(id); if (!e) continue; const r = e.getBoundingClientRect(); if (!r.width || !r.height) continue;
+    if (+getComputedStyle(e).opacity < 0.05) continue;
+    snowSkip.push([r.left * k - m, r.top * k - m, r.right * k + m, r.bottom * k + m]);
+  }
+  return snowSkip;
+}
 function ovalsOf(ffs) { return ffs.map((f) => ({ x: f.box.x + f.box.w / 2, y: f.box.y + f.box.h / 2, rx: f.box.w * 0.55, ry: f.box.h * 0.55, rot: 0 })); }
 function drawAmbient(mode, ovals) {
   if (!amb.on || level >= 2) return;
@@ -557,6 +573,9 @@ function drawAmbient(mode, ovals) {
   ambient.render(ctx, performance.now() / 1000, { mode, faces: ovals });
   ambMs += (performance.now() - t0 - ambMs) * 0.1;
 }
+const fview = { el: null, w: 0, h: 0, virtual: false, layout: null, mirror: true };
+// v3.3 F: with the face swap on, the scene layer (the swap scenes) stays on screen while people are tracked, and the tracks are kept
+const stageOn = () => FLAGS.faceSwap && !!scenes && !camMode.off;
 function renderFrame(now, dt, ffs, dtMs = dt * 1000) {
   const ovals = ovalsOf(ffs);
   const sceneA = scenes && scenes.state ? scenes.state.alpha : 0;
@@ -571,14 +590,14 @@ function renderFrame(now, dt, ffs, dtMs = dt * 1000) {
     // W3 contract: ovals as {x,y,rx,ry,rot} in canvas px
     if (scenes.setFaces) scenes.setFaces(ovals);
     scenes.draw(ctx);
-    if (!idle) snow.draw(ctx, W, H, now, 1.6);       // live snow under the NYE overlay pill, never over its letters
+    if (!idle) snow.draw(ctx, W, H, now, 1.6, panelRects());       // live snow under the NYE overlay pill, never over its letters
     if (!idle && scenes.drawOverlay) { if (scenes.setSafeTop) scenes.setSafeTop(hudBottom()); scenes.drawOverlay(ctx); }   // NYE specials over live video, off the faces and below the HUD pills (N16)
   } else if (idleA > 0.01) {
     if (!veilGrad) { veilGrad = ctx.createRadialGradient(W / 2, H * 0.4, 0, W / 2, H * 0.4, Math.max(W, H) * 0.7); veilGrad.addColorStop(0, 'rgba(255,255,255,.55)'); veilGrad.addColorStop(1, 'rgba(124,110,176,.78)'); }
     ctx.globalAlpha = idleA * 0.85; ctx.fillStyle = veilGrad; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1;
   }
   // idle scenes bring their own snow (plaza keeps it off the sign and below the HUD row): the global snow runs over live video only
-  if (!scenes) snow.draw(ctx, W, H, now, idle ? 1 : 1.6);
+  if (!scenes) snow.draw(ctx, W, H, now, idle ? 1 : 1.6, idle ? null : panelRects());
   frameFx.draw(ctx, W, H, now, idle ? 0 : ffs.length);     // review B1: rim + bulbs UNDER overlay, costumes, reactions and banners
   // detection overlay: eased state every frame (also while capturing, so the photo frame does not reset it); never drawn in captures (D5)
   const cands = [];
@@ -586,9 +605,13 @@ function renderFrame(now, dt, ffs, dtMs = dt * 1000) {
   overlay.update(dtMs, { faces: idle ? [] : ffs, candidates: cands, W, H, level, idle, running: state.running, capturing: state.capturing, steps: CFG.levels[level].rafSkip });
   if (!idle) overlay.draw(ctx);
   if (!idle || forcedIdle === false) {
+    featuresOnBefore({ ctx, state, flags: FLAGS }, dt, ffs, W, H, now);   // v3.3 C hook: under the costume layer
     renderer.drawFaces(ctx, ffs, now, dt, W, H, state.mirror);
     if (reactions) { reactions.update(ffs, now, dt); reactions.draw(ctx, now); }
   }
+  // v3.3 features run every frame (also while the scene layer is shown); each one checks `idle` itself. view = the live source and its layout.
+  fview.el = src.el; fview.w = src.w; fview.h = src.h; fview.virtual = !!src.virtual; fview.layout = layout; fview.mirror = state.mirror;
+  featuresOnFrame({ ctx, state, flags: FLAGS, scenes, idle, view: fview }, dt, ffs, W, H, now);
   for (let i = pendingSparks.length - 1; i >= 0; i--) {
     const p = pendingSparks[i]; if (now < p.at) continue;
     pendingSparks.splice(i, 1);
@@ -661,10 +684,10 @@ function tick(now) {
   resize(); computeLayout();
   tracker.step(dt, now);
   if (tracker.count(now, CFG.holdMs) > 0 && !FORCE_IDLE) lastFaceT = now;
-  idle = !(aonOn && !camMode.off) && (FORCE_IDLE || now - lastFaceT > CFG.idleMs);   // camera off wins over always-on (merge v32-camoff)   // v3.2: camera always on keeps the live view, never idle scenes
+  idle = stageOn() || (!(aonOn && !camMode.off) && (FORCE_IDLE || now - lastFaceT > CFG.idleMs));   // camera off wins over always-on (merge v32-camoff)   // v3.2: camera always on keeps the live view, never idle scenes
   document.body.classList.toggle('idle', idle);
   idleA += ((idle ? 1 : 0) - idleA) * Math.min(1, dt * (idle ? 3 : 9)); // back to the camera within ~0.4 s
-  const ffs = FORCE_IDLE ? [] : tracker.faceFrames(now, layout, state.mirror, 1, level);
+  const ffs = FORCE_IDLE && !stageOn() ? [] : tracker.faceFrames(now, layout, state.mirror, 1, level);
   renderFrame(now, dt, ffs, raw * 1000);
   hudAvoid(now, ffs);
   if (aonOn) { const kk = canvas.clientWidth / Math.max(1, W); aonFaces = ffs.map((f) => { const b = f.box, q = f.bb || [b.x, b.y, b.x + b.w, b.y + b.h]; return { x0: Math.min(q[0], b.x) * kk, y0: Math.min(q[1], b.y) * kk, x1: Math.max(q[2], b.x + b.w) * kk, y1: Math.max(q[3], b.y + b.h) * kk }; }); }
@@ -797,6 +820,7 @@ window.addEventListener('keydown', (e) => {
   else if (c === 'KeyB') toggleBg(); else if (c === 'KeyH') actions.help(); else if (c === 'KeyP') photoMoment();
   else if (c === 'KeyE') toggleElf();
   else if (c === 'KeyK') toggleAon();
+  else if (c === 'KeyW') { const on = setFaceSwap(!FLAGS.faceSwap); toast(on ? 'Üz dəyişmə: aktiv' : 'Üz dəyişmə: söndürüldü'); }   // v3.3 F
   else if (c === 'KeyD' && !KIOSK) { DEBUG = !DEBUG; renderBootLog(); }
   else if (c === 'KeyV') cycleCamera();
   else if (c === 'Digit0' || c === 'Numpad0') { if (state.elfParty) { state.elfParty = false; tracker.setElfParty(false); } force(null); }

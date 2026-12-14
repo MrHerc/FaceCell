@@ -22,7 +22,12 @@ export function easeOutBounce(t) {                                              
 const NEUTRAL = Object.freeze({ scale: 1, dy: 0, rot: 0, alpha: 1 });
 export const ENTER_TYPES = ['drop-bounce', 'grow', 'puff', 'rise', 'fade', 'pop-grow'];
 export const BULB_GROUPS = 6;
-export const IDLE_TYPES = ['none', 'breathe', 'wiggle', 'twinkle', 'flicker', ...Array.from({ length: BULB_GROUPS }, (_, i) => 'bulbs' + i)];
+// v3.3 extra idles (costume polish + animals): twitch (ear flick), swing (trunk / beard / bell / flap), tip (hat tip), hop (little bounce),
+// pulse (soft glow throb), blink0 / blink1 (open-eye layer / closed-lid layer, cross-switched during a blink).
+export const IDLE_TYPES = ['none', 'breathe', 'wiggle', 'twinkle', 'flicker', 'twitch', 'swing', 'tip', 'hop', 'pulse', 'blink0', 'blink1', ...Array.from({ length: BULB_GROUPS }, (_, i) => 'bulbs' + i)];
+// cycle position 0..1 of a periodic event: period (s) = base / hz, offset per face by phase
+const cyc = (now, hz, phase, base) => { const p = base / Math.max(hz, 0.05), u = (now * 0.001 + (phase / 6.2832) * p) / p; return u - Math.floor(u); };
+const pulse01 = (u, a, b) => (u <= a || u >= b ? 0 : Math.sin(Math.PI * (u - a) / (b - a)));   // 0 outside [a,b], half sine inside
 
 // Recommended entrance duration per type (ms). costumes.js `enter.duration` should carry these (200-450 ms); enterT only sees t01.
 export const ENTER_MS = Object.freeze({ 'drop-bounce': 450, grow: 450, puff: 400, 'pop-grow': 350, rise: 350, fade: 300 });
@@ -99,6 +104,18 @@ export function idleT(type, now, hz = 1, phase = 0, out = { scale: 1, dy: 0, rot
     case 'flicker': {
       const f = Math.sin(w) * 0.5 + Math.sin(w * 2.31 + 1.3) * 0.3 + Math.sin(w * 4.7 + 0.4) * 0.2;
       out.scale = 1 + 0.045 * f; out.rot = 0.05 * Math.sin(w * 0.7 + 0.5) + 0.02 * f; out.alpha = 0.9 + 0.1 * f; break;
+    }
+    case 'twitch': {                                                  // two quick flicks (+-5 deg) every ~3.6 s, rest still
+      const u = cyc(now, hz, phase, 3.6);
+      out.rot = 0.09 * pulse01(u, 0, 0.05) - 0.05 * pulse01(u, 0.06, 0.11); break;
+    }
+    case 'swing': out.rot = 0.06 * Math.sin(w * 0.7) + 0.015 * Math.sin(w * 1.9 + 1); break;                                 // <= 4.3 deg, slow
+    case 'tip': { const u = cyc(now, hz, phase, 6); out.rot = 0.13 * pulse01(u, 0, 0.14) * (1 - 0.35 * pulse01(u, 0.07, 0.14)); break; }   // hat tip: ~7 deg for 0.8 s every 6 s
+    case 'hop': { const u = cyc(now, hz, phase, 4); out.dy = -0.03 * pulse01(u, 0, 0.12); out.rot = 0.015 * Math.sin(w); break; }       // small bounce every 4 s
+    case 'pulse': out.scale = 1 + 0.035 * Math.sin(w * 1.3); out.alpha = 0.92 + 0.08 * Math.sin(w * 1.3 + 0.6); break;
+    case 'blink0': case 'blink1': {                                   // 150 ms blink every ~4.2 s; blink0 = open layer, blink1 = closed lids
+      const u = cyc(now, hz, phase, 4.2), on = u < 0.036 ? 1 : 0;
+      out.alpha = type === 'blink1' ? on : 1 - on; break;
     }
     default:
       if (type && type.length === 6 && type.startsWith('bulbs')) out.alpha = bulbLevel(type.charCodeAt(5) - 48, now, phase);

@@ -12,6 +12,22 @@ export function mulberry32(a) {
   };
 }
 
+/** v3.3.1: the part of the canvas (anchored top-left, canvas px) that stays clear of the brand card (#brand, bottom right).
+ *  A scene that must not be covered lays itself out inside this box instead of the whole canvas. ww x hh is the world size it needs;
+ *  the box is either "left of the card" or "above the card", whichever lets the scene stay larger. Portrait canvases (card below the
+ *  content), a missing card or a missing DOM give the full canvas. The brand card itself is never touched. */
+export function safeBox(W, H, ww, hh) {
+  const full = { w: W, h: H, cut: 0 };
+  if (W < H || typeof document === 'undefined') return full;
+  const el = document.getElementById('brand'); if (!el) return full;
+  const r = el.getBoundingClientRect(), cw = document.documentElement.clientWidth;
+  if (!(r.width > 0) || !(cw > 0) || r.left <= 0) return full;
+  const k = W / cw, gap = Math.round(H * 0.02);
+  const a = { w: Math.round(r.left * k - gap), h: H, cut: 1 }, b = { w: W, h: Math.round(r.top * k - gap), cut: 2 };
+  const sc = (o) => Math.min(o.w / ww, o.h / hh);
+  return sc(a) >= sc(b) ? a : b;
+}
+
 /** Offscreen canvas (OffscreenCanvas when available). */
 export function mk(w, h) {
   w = Math.max(1, w | 0); h = Math.max(1, h | 0);

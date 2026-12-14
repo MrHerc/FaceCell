@@ -161,7 +161,9 @@ class Detector {
     const faces = [], L = res.faceLandmarks || [];
     for (let i = 0; i < L.length; i++) {
       const f = this.mapFace(L[i], res.facialTransformationMatrixes && res.facialTransformationMatrixes[i], res.faceBlendshapes && res.faceBlendshapes[i], job, sw, sh);
+      this.foreDist = null;
       f.bald = low ? null : this.baldCheck(L[i], x, ow, oh);
+      f.fore = this.foreDist;
       f.from = job.kind; f.low = !!low;
       faces.push(f);
     }
@@ -229,6 +231,7 @@ class Detector {
     const strip = []; for (const f of [0.12, 0.2, 0.3, 0.4]) for (const s of [-1, -0.5, 0, 0.5, 1]) strip.push([top[0] + ux * fh * f + rx * half * s, top[1] + uy * fh * f + ry * half * s]);
     const a = collect(fore), b = collect(strip);
     if (!a || !b) return null;
+    this.foreDist = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);       // v3.3: forehead vs hairline-strip colour distance (RGB, 0 = same colour = bald/sparse hair), exposed as face.fore
     const lum = (c) => 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
     if (!(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) <= o.dist && Math.abs(lum(a) - lum(b)) <= o.lum)) return false;
     const hsv = ([r, g, bb]) => { r /= 255; g /= 255; bb /= 255; const mx = Math.max(r, g, bb), mn = Math.min(r, g, bb), d = mx - mn; let h = 0;

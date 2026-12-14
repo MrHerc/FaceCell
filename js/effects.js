@@ -20,6 +20,11 @@ function flakeSprite() {
   return c;
 }
 
+export function hitsAny(rects, x, y, s) {
+  for (const r of rects) if (x < r[2] && x + s > r[0] && y < r[3] && y + s > r[1]) return true;
+  return false;
+}
+
 export class Snow {
   constructor(n = 150) {
     this.sprite = flakeSprite();
@@ -28,7 +33,8 @@ export class Snow {
   }
   windImpulse(dir = 1) { this.wind = 0.5 * dir; }       // sideways gust (reaction "puff"); decays in ~1.5 s
   // t: ms clock. Under reduced motion there is no snow at all (D13).
-  draw(ctx, W, H, t, boost = 1) {
+  // skip (v3.3 I3, m4/R4): optional [x0, y0, x1, y1] canvas rects of DOM panels; a flake touching one is not drawn, so no flake is cut by a panel edge
+  draw(ctx, W, H, t, boost = 1, skip = null) {
     const dt = this.last ? clampDt(t - this.last) : 1 / 60; this.last = t;
     if (isCalm()) return;
     const u = W / 1920;
@@ -37,8 +43,9 @@ export class Snow {
       p.y += p.v * dt * boost; p.x += (Math.sin(t / 1500 + p.ph) * .012 + this.wind * (0.6 + p.r * 0.3)) * dt;
       if (p.x > 1.03) p.x = -.03; else if (p.x < -.03) p.x = 1.03;
       if (p.y > 1.03) { p.y = -.03; p.x = Math.random(); }
-      const s = (6 + p.r * 14) * u;
-      ctx.drawImage(this.sprite, p.x * W - s / 2, p.y * H - s / 2, s, s);
+      const s = (6 + p.r * 14) * u, fx = p.x * W - s / 2, fy = p.y * H - s / 2;
+      if (skip && hitsAny(skip, fx, fy, s)) continue;
+      ctx.drawImage(this.sprite, fx, fy, s, s);
     }
   }
 }

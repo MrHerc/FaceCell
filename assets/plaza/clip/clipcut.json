@@ -6,9 +6,9 @@
  "cols": 12,
  "rows": 11,
  "dur": 5.923,
- "manH": 296,
+ "manH": 295,
  "feetCx": 150,
  "src": "clip.mp4",
- "keyer": "selfie_segmenter CPU, lo .35 hi .75 mix .6 feather 1.5",
+ "keyer": "selfie_segmenter CPU, lo .35 hi .75 mix .6 feather 1.5 erode 1",
  "delegate": "CPU"
 }
