@@ -100,6 +100,12 @@ export function createScenes(canvasCtx, opts = {}) {
     r.lastFrame = frame; r.shared.time.t += dt; r.inst.update(dt, curNow);
   }
   function startFade(name) { if (name === active) return; ensure(name); next = name; xf = 0; }
+  function step(d) {
+    if (next || special || SPECIAL.indexOf(active) >= 0) return false;
+    const k = ROTATION.indexOf(active), n = ROTATION.length;
+    forced = null; startFade(ROTATION[((k >= 0 ? k : rotIdx) + d + n) % n]);
+    return !!next;
+  }
   function nextRot() { return ROTATION[(rotIdx + 1) % ROTATION.length]; }
   function finishFade() {
     const old = active; active = next; next = null; xf = 0; rt = 0; prewarmed = false;
@@ -132,8 +138,10 @@ export function createScenes(canvasCtx, opts = {}) {
       if (forced) { const k = ROTATION.indexOf(forced); if (k >= 0) rotIdx = k; ensure(forced); const o = active; active = forced; next = null; xf = 0; if (o !== active) release(o); rt = 0; }
     },
     crossfadeTo(name) { if (recs[name]) { forced = null; startFade(name); } },
-    next() { forced = null; startFade(ROTATION[(Math.max(0, ROTATION.indexOf(next || active)) + 1) % ROTATION.length]); },
-    prev() { forced = null; startFade(ROTATION[(Math.max(0, ROTATION.indexOf(next || active)) + ROTATION.length - 1) % ROTATION.length]); },
+    // v3.3.4: a click moves exactly one step. Ignored while a crossfade is running (a second startFade used to reset xf to 0, so the
+    // incoming scene popped away and the queue skipped one) and while a clock-driven special scene owns the screen. Returns true if accepted.
+    next() { return step(1); },
+    prev() { return step(-1); },
     update(dt, nowMs) {
       dt = dt > 0.05 ? 0.05 : dt < 0 ? 0 : dt; frame++;
       curNow = nowMs != null ? nowMs : nowFn();

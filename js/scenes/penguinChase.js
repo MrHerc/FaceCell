@@ -8,7 +8,7 @@
 // front strip (pavement, road, steps, hedges), characters in front. No bright element: the scene is lit only by the windows.
 import { buildPlaza, TREE_POS, GROUND } from '../../assets/plaza/plaza_shapes.js';
 import { CO, FONT, rasterLayer, freeRaster, paintLogo } from './plaza_parts.js';
-import { TAU, YEL, ORG, clamp01, lerp, sstep, bump, freeCanvas, shade, defineScene, backRaster, figure, dimsOf, faceHook } from './v33kit.js';
+import { TAU, YEL, ORG, clamp01, lerp, sstep, bump, freeCanvas, shade, defineScene, backRaster, figure, dimsOf, faceDefer } from './v33kit.js';
 import { THEME } from '../theme.js';
 
 const LOOP = 20, CALM_T = 13.1, LAG = 1.15, SG = 1.2, SP = 1.5;
@@ -79,7 +79,7 @@ function create() {
       ctx.fillStyle = PENG; ctx.beginPath(); ctx.ellipse(0, -16, 32, 15, 0, 0, TAU); ctx.fill();
       ctx.fillStyle = CO.white; ctx.beginPath(); ctx.ellipse(2, -9, 26, 8, 0, 0, Math.PI); ctx.fill();
       ctx.fillStyle = PENG; ctx.beginPath(); ctx.arc(28, -21, 13, 0, TAU); ctx.fill();
-      if (!(faceHook.fn && faceHook.fn(ctx, 0, 31, -22, 15, d))) {      // face swap: the live face replaces the penguin's face and beak
+      if (!faceDefer(ctx, 0, 31, -22, 15, d)) {      // face swap: the live face replaces the penguin's face and beak
         ctx.fillStyle = CO.white; ctx.beginPath(); ctx.arc(32, -25, 4.6, 0, TAU); ctx.fill(); ctx.fillStyle = CO.primary; ctx.beginPath(); ctx.arc(33.4, -25, 2.1, 0, TAU); ctx.fill();
         ctx.fillStyle = ORG; ctx.beginPath(); ctx.moveTo(38, -23); ctx.lineTo(53, -18); ctx.lineTo(38, -15); ctx.closePath(); ctx.fill();
       }
@@ -92,7 +92,7 @@ function create() {
       ctx.fillStyle = PENG; ctx.beginPath(); ctx.moveTo(-17, -12); ctx.lineTo(-30, -6); ctx.lineTo(-14, -20); ctx.closePath(); ctx.fill();    // tail
       ctx.beginPath(); ctx.ellipse(0, -36, 23, 33, 0, 0, TAU); ctx.fill();
       ctx.fillStyle = CO.white; ctx.beginPath(); ctx.ellipse(5, -30, 15, 25, 0, 0, TAU); ctx.fill();
-      if (!(faceHook.fn && faceHook.fn(ctx, 0, 9, -54, 17, d))) {      // face swap: the live face replaces the penguin's face and beak
+      if (!faceDefer(ctx, 0, 9, -54, 17, d)) {      // face swap: the live face replaces the penguin's face and beak
         ctx.fillStyle = CO.white; ctx.beginPath(); ctx.arc(10, -57, 5.6, 0, TAU); ctx.fill(); ctx.fillStyle = CO.primary; ctx.beginPath(); ctx.arc(11.6, -57, 2.4, 0, TAU); ctx.fill();
         ctx.fillStyle = ORG; ctx.globalAlpha = 0.35; ctx.beginPath(); ctx.arc(4, -48, 3.4, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
         const open = mode === 2 ? 5 : 0;

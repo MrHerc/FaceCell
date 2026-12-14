@@ -8,8 +8,8 @@
 import { FLAGS } from '../config.js';
 import { faceHook } from '../scenes/v33kit.js';
 
-export const SWAP_SCENES = ['penguinChase', 'dominoElves', 'dominoSnow'];
-const HOLD_MS = { penguinChase: 19600, dominoElves: 23600, dominoSnow: 23600 };   // one loop per scene; the manager's own 45 s rotation never fires first
+export const SWAP_SCENES = ['penguinChase', 'dominoElves', 'dominoSnow', 'familycall'];
+const HOLD_MS = { penguinChase: 19600, dominoElves: 23600, dominoSnow: 23600, familycall: 40000 };   // one loop per scene; the manager's own 45 s rotation never fires first
 const CW = 128, CH = 160;                       // crop size: aspect 0.8 like the face oval box (w : 1.3 w) with a margin
 const MAXF = 6;
 const slots = [];                                // { cv, cx, a (0..1 fade), has, id }
@@ -51,6 +51,7 @@ function crop(s, t, view) {
   c.globalCompositeOperation = 'destination-in'; c.drawImage(getMask(), 0, 0); c.globalCompositeOperation = 'source-over';
   return true;
 }
+function has(slot) { const s = slots[slot]; return !!s && s.a >= 0.03; }
 function hook(ctx, slot, cx, cy, r, flip) {
   const s = slots[slot];
   if (!s || s.a < 0.03) return false;
@@ -74,12 +75,21 @@ function indicator(show) {
 /** turn the mode on / off at run time (key W). Returns the new state. */
 export function setActive(v) {
   on = FLAGS.faceSwap = !!v;
-  debug.active = on; faceHook.fn = on ? hook : null;
+  debug.active = on; faceHook.fn = on ? hook : null; faceHook.has = on ? has : null; faceHook.q.length = 0;
   indicator(on);
   if (!on) { slots.length = 0; mask = null; sceneT0 = -1; debug.slots = 0; }      // crops are dropped, nothing is kept
   return on;
 }
 export const isActive = () => on;
+let lastC = null;
+/** v3.3.4: a click while swap is on moves to the next swap scene (the normal queue would be pulled back by steer() at once). false = ignored. */
+export function advance() {
+  const c = lastC, sc = c && c.scenes;
+  if (!on || pinned || !sc || !sc.state || sc.state.next || sc.state.special) return false;
+  const cur = sc.state.active, i = SWAP_SCENES.indexOf(cur);
+  sceneIdx = (i + 1) % SWAP_SCENES.length; sceneT0 = c.now; sc.crossfadeTo(SWAP_SCENES[sceneIdx]);
+  return true;
+}
 
 function steer(c, nowMs) {                        // keep the swap scenes on screen; cycle them unless one is pinned by ?scene=
   const sc = c.scenes; if (!sc || !sc.state || sc.state.special) return;
@@ -100,7 +110,7 @@ export default {
   onFrame(c, dt) {
     if (on !== !!c.flags.faceSwap) setActive(c.flags.faceSwap);
     if (!on) return;
-    debug.drawn = 0;
+    debug.drawn = 0; lastC = c;
     if (!c.idle) return;                           // scenes are not on screen (e.g. camera off or no scene layer): nothing to swap into
     steer(c, c.now);
     const list = c.tracks.filter((t) => t.state !== 'LEAVE').sort((a, b) => a.id - b.id).slice(0, MAXF);

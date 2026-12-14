@@ -7,7 +7,7 @@
 // 30-37 greeting, 36.5-39 everything fades back to the dialling picture, so frame 0 == frame 40.
 // Every periodic term divides 40 (0.8, 1.25, 2, 2.5, 4, 5, 8, 10), flashes: nothing faster than 1 Hz changes brightness by more than a soft glow.
 // Brand: THEME tokens only; "Azercell" is plain text in the brand font, the logo is not drawn. No camera, no face data, nothing stored.
-import { CO, FONT, TAU, YEL, ORG, DARK, clamp01, lerp, sstep, mk, g2, freeCanvas, shade, mix, defineScene, backRaster, figure, putGlow, reach } from './v33kit.js';
+import { CO, FONT, TAU, YEL, ORG, DARK, clamp01, lerp, sstep, mk, g2, freeCanvas, shade, mix, defineScene, backRaster, figure, putGlow, reach, faceDefer } from './v33kit.js';
 import { mulberry32, dotSprite } from './util.js';
 
 const LOOP = 40, CALM_T = 31.6;
@@ -247,14 +247,15 @@ function person(c, P, z) {
   c.fillStyle = SKIN; c.strokeStyle = CO.mid; c.lineWidth = 1.5; ell(c, cx, cy, r, r * 1.04); c.fill(); c.stroke();
   const ey = cy - r * 0.05, ex = r * 0.38, closed = z.laugh > 0.3 || z.blink;
   c.fillStyle = CO.white; c.globalAlpha = 0.0; c.globalAlpha = 1;
-  c.fillStyle = ORG; c.globalAlpha = 0.28; ell(c, cx - r * 0.62, cy + r * 0.3, r * 0.2, r * 0.13); c.fill(); ell(c, cx + r * 0.62, cy + r * 0.3, r * 0.2, r * 0.13); c.fill(); c.globalAlpha = 1;
+  const sw = P.slot != null && faceDefer(c, P.slot, cx, cy, r, 1);   // v3.3.4 face swap: the live face is painted last, over hair, glasses and hands
+  c.fillStyle = ORG; c.globalAlpha = sw ? 0 : 0.28; ell(c, cx - r * 0.62, cy + r * 0.3, r * 0.2, r * 0.13); c.fill(); ell(c, cx + r * 0.62, cy + r * 0.3, r * 0.2, r * 0.13); c.fill(); c.globalAlpha = 1;
   c.fillStyle = CO.primary; c.strokeStyle = CO.primary; c.lineWidth = Math.max(1.6, r * 0.05); c.lineCap = 'round';
-  for (const s of [-1, 1]) {
+  for (const s of (sw ? [] : [-1, 1])) {
     if (closed) { c.beginPath(); c.arc(cx + s * ex, ey + r * 0.06, r * 0.1, Math.PI * 1.1, Math.PI * 1.9); c.stroke(); }
     else { const er = kind === 'kid' ? r * 0.13 : r * 0.09; ell(c, cx + s * ex, ey, er, er * 1.15); c.fill(); if (kind === 'kid') { c.fillStyle = CO.white; ell(c, cx + s * ex - er * 0.3, ey - er * 0.4, er * 0.35, er * 0.35); c.fill(); c.fillStyle = CO.primary; } }
   }
   const my = cy + r * 0.45, open = Math.max(z.laugh * 0.9, z.talk * (0.35 + 0.35 * Math.sin(TAU * T / 0.4)));
-  if (open > 0.12) {
+  if (sw) { /* swapped face replaces eyes and mouth */ } else if (open > 0.12) {
     c.fillStyle = shade(CO.primary, 0.6); c.beginPath(); c.moveTo(cx - r * 0.38, my - r * 0.04); c.quadraticCurveTo(cx, my + r * (0.2 + 0.6 * open), cx + r * 0.38, my - r * 0.04); c.closePath(); c.fill();
     c.fillStyle = mix(ORG, CO.white, 0.4); c.beginPath(); c.ellipse(cx, my + r * 0.2 + r * 0.1 * open, r * 0.17, r * 0.07 * open + 1, 0, 0, TAU); c.fill();
   } else { c.beginPath(); c.arc(cx, my - r * 0.12, r * 0.34, 0.25, Math.PI - 0.25); c.stroke(); }
@@ -326,7 +327,7 @@ export default defineScene({
     // ---- signal rings and dotted arcs
     const ph = { x: 0, y: 0 };
     const gp = tAl.map((a, k) => a); void gp;
-    const o = this._o || (this._o = { x: EMP.x, y: EMP.y, s: EMP.s, flip: 1, bob: 0, lean: 0, drop: 0, alpha: 1, wk: 0, ph: 0, mouth: 0, brow: 0, eyes: 0, lookx: 0, blush: 0.5, lx: 0, ly: 0, rx: 0, ry: 0 });
+    const o = this._o || (this._o = { x: EMP.x, y: EMP.y, s: EMP.s, flip: 1, bob: 0, lean: 0, drop: 0, alpha: 1, wk: 0, ph: 0, mouth: 0, brow: 0, eyes: 0, lookx: 0, blush: 0.5, lx: 0, ly: 0, rx: 0, ry: 0, slot: 0 });
     const waveE = sstep(4, 5, T) * (1 - sstep(23, 24, T)), laughG = sstep(17, 18, T) * (1 - sstep(22.5, 23.5, T));
     const ws = Math.sin(TAU * T / 0.8);
     o.bob = -3 * laughG * Math.abs(Math.sin(TAU * T / 0.8)) - 1.2 * Math.sin(TAU * T / 2.5);
@@ -376,9 +377,9 @@ export default defineScene({
     // ---- call windows
     const zs = [{ w: [4.5, 23], gl: 0 }, { w: [9, 23], gl: 0.3 }, { w: [13.5, 23], gl: 0.6 }];
     const tp = [
-      { kind: 'nana', cx: 265, cy: 120, r: 48, base: TH, coat: CO.primary, ph: 0 },
-      { kind: 'sib', cx: 265, cy: 130, r: 44, base: TH, coat: shade(CO.primary, 0.62), ph: 0.3 },
-      { kind: 'kid', cx: 265, cy: 108, r: 42, base: TH, coat: CO.blue, ph: 0.6 },
+      { kind: 'nana', cx: 265, cy: 120, r: 48, base: TH, coat: CO.primary, ph: 0, slot: 1 },
+      { kind: 'sib', cx: 265, cy: 130, r: 44, base: TH, coat: shade(CO.primary, 0.62), ph: 0.3, slot: 2 },
+      { kind: 'kid', cx: 265, cy: 108, r: 42, base: TH, coat: CO.blue, ph: 0.6, slot: 3 },
     ];
     const glassTips = [];
     for (let k = 0; k < 3; k++) {

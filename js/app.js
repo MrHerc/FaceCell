@@ -14,7 +14,7 @@ import { createCameraMode, LABEL as CAM_LABEL } from './camera_mode.js';
 import { initFeatures, onFrame as featuresOnFrame, onBefore as featuresOnBefore } from './features.js';   // v3.3 hook points
 import './glow.js'; import './gesture.js';   // v3.3 C: features register themselves (flags: baldGlow, gesture)
 import './features/index.js';                                                // v3.3 F: registers faceswap and smokeSanta
-import { setActive as setFaceSwap } from './features/faceswap.js';
+import { setActive as setFaceSwap, advance as swapAdvance } from './features/faceswap.js';
 
 window.__nycamLoaded = true;                        // read by the dead-page guard in index.html
 const $ = (id) => document.getElementById(id);
@@ -858,10 +858,17 @@ function begin() {
 $('startBtn').addEventListener('click', begin);
 // v3.1 owner request: a click / tap anywhere advances the idle scene queue (the manager's own 1.5 s crossfade). Clicks on buttons,
 // the settings panel, cards, the X button or form controls are ignored; while faces are tracked scenes are hidden, so this only moves the queue.
+// v3.3.4: one primary pointer, the press must also start on a free area, nothing happens while idle scenes are hidden (faces shown);
+// the manager ignores clicks mid-fade and during clock specials.
+const CLICK_SKIP = 'button, a, input, select, label, #gear, #exitFs, #swapBtn, .screen, .card, #photo, #help, [data-act]';
+let clickDownOk = false;
+window.addEventListener('pointerdown', (e) => { clickDownOk = e.isPrimary !== false && !(e.target.closest && e.target.closest(CLICK_SKIP)); });
 window.addEventListener('pointerup', (e) => {
-  if (!state.running || !scenes || !scenes.next || aonOn) return;
-  if (e.target.closest && e.target.closest('button, a, input, select, label, #gear, #exitFs, .screen, .card, #photo')) return;
-  scenes.next(); window.__nycamClicks = (window.__nycamClicks || 0) + 1;
+  const ok = clickDownOk; clickDownOk = false;
+  if (!ok || e.isPrimary === false || !state.running || !scenes || !scenes.next || aonOn) return;
+  if (scenes.state && !scenes.state.idle) return;
+  if (e.target.closest && e.target.closest(CLICK_SKIP)) return;
+  if ((FLAGS.faceSwap ? swapAdvance() : scenes.next()) !== false) window.__nycamClicks = (window.__nycamClicks || 0) + 1;
 });
 $('retryBtn').addEventListener('click', boot);
 if (KIOSK) window.addEventListener('pointerdown', () => { if (!document.fullscreenElement && state.running) document.documentElement.requestFullscreen().catch(() => {}); });

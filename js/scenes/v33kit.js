@@ -94,7 +94,9 @@ export function defineScene(def) {
       draw(ctx) {
         if (!built) return;
         ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+        faceHook.q.length = 0;
         def.draw(ctx, L, dbg);
+        faceFlush(ctx);
         ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
         if (tt) ctx.drawImage(tt.cv, tt.x, tt.y);
         ctx.restore();
@@ -148,7 +150,20 @@ export const dropFor = (P, s, sh = 100) => -sh / s + dimsOf(P).h - 40;
 /** js/features/faceswap.js sets `fn(ctx, slot, cx, cy, r, flip)`: it paints the live face of the person assigned to `slot` centred on (cx, cy)
  *  in the current (local, possibly mirrored) transform and returns true, or returns false (no face for this slot: the character keeps its own).
  *  A pose with `slot` undefined is never swapped. null = feature off: figure() behaves exactly as before. */
-export const faceHook = { fn: null };
+export const faceHook = { fn: null, has: null, q: [] };
+/** v3.3.4: the swapped face must be the LAST thing painted on a head (the old code painted it inside figure(), so arms, hats, phones, flippers and
+ *  props drawn afterwards covered it). faceDefer() records the current transform and returns true when the slot has a live face (the caller then skips
+ *  the character's own face); faceFlush() paints the recorded faces at the end of the scene's draw, in their own transforms. */
+export function faceDefer(ctx, slot, cx, cy, r, flip) {
+  if (!faceHook.fn || !faceHook.has || !faceHook.has(slot)) return false;
+  faceHook.q.push({ m: ctx.getTransform(), a: ctx.globalAlpha, slot, cx, cy, r, flip });
+  return true;
+}
+export function faceFlush(ctx) {
+  const q = faceHook.q; if (!q.length) return;
+  for (let i = 0; i < q.length; i++) { const f = q[i]; ctx.save(); ctx.setTransform(f.m); ctx.globalAlpha = f.a; ctx.globalCompositeOperation = 'source-over'; if (faceHook.fn) faceHook.fn(ctx, f.slot, f.cx, f.cy, f.r, f.flip); ctx.restore(); }
+  q.length = 0;
+}
 
 /* ------------------------------------------------------------------ figures */
 const TYPES = [{ bw: 30, h: 132 }, { bw: 40, h: 126 }, { bw: 50, h: 118 }];
@@ -223,7 +238,7 @@ export function figure(ctx, P, o, part) {
       if (kind === 'staff' && P.t === 2) { ctx.beginPath(); ctx.arc(0, hy - 14, 5, 0, TAU); ctx.fill(); }
     } else if (kind === 'elf') { ctx.fillStyle = CO.primary; ctx.beginPath(); ctx.arc(0, hy - 1, hr + 0.4, Math.PI * 1.1, Math.PI * 1.9); ctx.quadraticCurveTo(0, hy - 8, -hr, hy - 4); ctx.fill(); }
     // face. v3.3 F: with the face swap on, the live face crop replaces eyes, brows, mouth and beard (hat and hair stay on top / behind).
-    const swapped = o.slot != null && faceHook.fn !== null && faceHook.fn(ctx, o.slot, 0, hy, hr, o.flip || 1);
+    const swapped = o.slot != null && faceDefer(ctx, o.slot, 0, hy, hr, o.flip || 1);
     if (!swapped) {
     const lk = (o.lookx || 0) * 1.6, eyes = o.eyes || 0, mouth = o.mouth || 0, brow = o.brow || 0;
     if (o.blush > 0.02) { ctx.globalAlpha = al * 0.45 * o.blush; ctx.fillStyle = ORG; ctx.beginPath(); ctx.arc(-8, hy + 5, 3.2, 0, TAU); ctx.arc(8, hy + 5, 3.2, 0, TAU); ctx.fill(); ctx.globalAlpha = al; }
