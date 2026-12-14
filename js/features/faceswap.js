@@ -69,7 +69,7 @@ function indicator(show) {
     pill.appendChild(dot); pill.appendChild(document.createTextNode('Üz dəyişmə aktivdir'));
     document.body.appendChild(pill);
   }
-  pill.hidden = !show;
+  pill.style.display = show ? 'flex' : 'none';     // v3.3.3: the `hidden` attribute lost against display:flex, so the pill showed while swap was off
 }
 /** turn the mode on / off at run time (key W). Returns the new state. */
 export function setActive(v) {

@@ -17,16 +17,17 @@ import khinkali from './khinkali.js';   // v3.3.2: in ROTATION (36 s loop); ?sce
 import resilience from './resilience.js';
 import infosec from './infosec.js'; import dominoElves from './dominoElves.js';
 import dominoSnow from './dominoSnow.js'; import penguinChase from './penguinChase.js';
+import familycall from './familycall.js';   // v3.3.3: 40 s loop, in ROTATION after dominoSnow; ?scene=familycall still works
 
 export { ParticlePool };
 // v3 (PLAN_v3 C4): v2 seven + plaza + yolka; plazaFull replaces finalMinute as the -60..+60 s special (D9).
 // finalMinute stays registered and reachable with force('finalMinute') / ?scene=finalMinute, but is no longer routed automatically.
 // v3.3.2: the six former hidden scenes are in the rotation (khinkali, resilience, infosec, dominoElves, dominoSnow, penguinChase),
 // interleaved so no two similar scenes (night sky, snow, domino, table/indoor) sit next to each other. ?scene=<name> still works.
-export const ROTATION = ['torch', 'khinkali', 'plaza', 'fireworks', 'resilience', 'aurora', 'dominoElves', 'snowglobe', 'infosec', 'skislope', 'penguinChase', 'sleigh', 'dominoSnow', 'window', 'yolka'];
+export const ROTATION = ['torch', 'khinkali', 'resilience', 'infosec', 'plaza', 'fireworks', 'aurora', 'dominoElves', 'snowglobe', 'skislope', 'penguinChase', 'sleigh', 'dominoSnow', 'familycall', 'window', 'yolka'];
 export const SPECIAL = ['plazaFull', 'celebration'];
 export const LEGACY = ['finalMinute'];
-const FACTORY = { torch, fireworks, aurora, snowglobe, skislope, sleigh, window: windowScene, finalMinute, celebration, plaza, plazaFull, yolka, khinkali, resilience, infosec, dominoElves, dominoSnow, penguinChase };
+const FACTORY = { torch, fireworks, aurora, snowglobe, skislope, sleigh, window: windowScene, finalMinute, celebration, plaza, plazaFull, yolka, khinkali, resilience, infosec, dominoElves, dominoSnow, penguinChase, familycall };
 /** Scene metadata. inRotation: scene is in the idle rotation. false = reachable only with ?scene=<id>&idle=1 (or force(id)).
  *  characterSlots: [{ id, x, y, size, flip }] head positions in 0..1 canvas units (x,y = head centre, size = head height / canvas height,
  *  flip = faces right-to-left); read by the face swap. Existing scenes declare none. */

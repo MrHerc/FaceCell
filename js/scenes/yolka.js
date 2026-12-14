@@ -8,6 +8,7 @@ import { mk, g2, freeCanvas, glowSprite, dotSprite, mulberry32, TAU, safeBox, sm
 import { C, mix, shade, rgba } from './brand.js';
 import { isCalm, clampDt } from '../motion.js';
 import { bakeBiq } from './plaza_parts.js';
+import { THEME } from '../theme.js';
 const ASSET = (p) => new URL('../../assets/' + p, import.meta.url).href;
 
 const CX = 960, APEX = 175, NT = 7;
@@ -56,8 +57,20 @@ function tag(c, x, y, biq) {                                    // hanging tag, 
   c.fillStyle = C.primary; c.beginPath(); c.roundRect ? c.roundRect(-50, -30, 100, 60, 8) : c.rect(-50, -30, 100, 60); c.fill();
   c.strokeStyle = rgba(C.white, 0.5); c.lineWidth = 2; c.beginPath(); c.roundRect ? c.roundRect(-45, -25, 90, 50, 5) : c.rect(-45, -25, 90, 50); c.stroke();
   c.fillStyle = C.silver; ell(c, -40, -20, 3.2, 3.2); c.fill();
-  if (biq) { const bw = 62, bh = bw / 2.282; c.drawImage(biq, -bw / 2 + 2, -bh / 2 + 2, bw, bh); }
+  if (biq) { const bw = 62, bh = bw / 2.282; c.drawImage(biq, -bw / 2 + 2, -bh / 2 - 7, bw, bh); }
+  wordmark(c, 2, 17, 14, C.white);                              // v3.3.3: brand wordmark as plain text under the BIQ mark
   c.restore();
+}
+/** v3.3.3: the word "Azercell" as plain text (never the logo), brand font, centred on (x, y). */
+function wordmark(c, x, y, px, col) {
+  c.font = THEME.font.bold + ' ' + px + 'px ' + THEME.font.family; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = col; c.fillText('Azercell', x, y);
+}
+/** Sticker plate across a gift's ribbon: (x, y) = centre. */
+function plate(c, x, y, bg, fg) {
+  c.fillStyle = 'rgba(8,0,18,0.28)'; c.beginPath(); c.roundRect ? c.roundRect(x - 43, y - 12, 90, 30, 7) : c.rect(x - 43, y - 12, 90, 30); c.fill();
+  c.fillStyle = bg; c.beginPath(); c.roundRect ? c.roundRect(x - 45, y - 15, 90, 30, 7) : c.rect(x - 45, y - 15, 90, 30); c.fill();
+  c.strokeStyle = fg; c.globalAlpha = 0.45; c.lineWidth = 1.5; c.stroke(); c.globalAlpha = 1;
+  wordmark(c, x, y + 0.5, 18, fg);
 }
 
 export default function yolka(shared) {
@@ -221,6 +234,8 @@ export default function yolka(shared) {
     giftBox(c, 1185, 998, 150, 95, C.silver, C.primary);
     giftBox(c, 745, 1018, 80, 66, C.hlYellow, C.primary, 18);
     giftBox(c, 1320, 1010, 90, 70, C.blue, C.silver, 20);
+    plate(c, 700, 850, C.white, C.primary); plate(c, 1235, 878, C.primary, C.white);          // v3.3.3 Azercell sticker plates
+    plate(c, 640, 944, C.white, C.primary); plate(c, 1345, 892, C.white, C.primary);
     tag(c, 862, 968, biq); tag(c, 1214, 970, biq);
     c.strokeStyle = rgba(C.silver, 0.9); c.lineWidth = 1.6;
     for (const a of [[830, 944, 856, 950], [1185, 946, 1208, 952]]) { c.beginPath(); c.moveTo(a[0], a[1]); c.quadraticCurveTo((a[0] + a[2]) / 2, a[1] + 14, a[2], a[3]); c.stroke(); }
@@ -296,6 +311,8 @@ export default function yolka(shared) {
       biqImg.onload = () => { if (my !== gen || !built) return; biq = bakeBiq(biqImg, 200); freeCanvas(giftL); paintGifts(); };
       biqImg.src = ASSET('plaza/biq_white.svg');
     }
+    if (typeof document !== 'undefined' && document.fonts && document.fonts.load)               // repaint the gift labels once the brand font is ready
+      document.fonts.load(THEME.font.bold + ' 18px ' + THEME.font.family, 'Azercell').then(() => { if (my === gen && built && giftL) { freeCanvas(giftL); paintGifts(); } }, () => {});
     built = true;
   }
 

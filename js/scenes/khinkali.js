@@ -21,13 +21,13 @@ const AL1 = 72, AL2 = 70;                                           // arm segme
 // Eight different men. hs hair: 0 short, 1 bald, 2 curly, 3 side part, 4 buzz, 5 quiff. beard: 0 none, 1 stubble, 2 full, 3 moustache. hat: 0 none, 1 Santa, 2 paper crown.
 const PEOPLE = [
   { x: 140, sc: 1.18, bw: 54, hr: 1.0, skin: '#E8B994', hair: '#0F0C12', hs: 3, beard: 2, gl: 0, shirt: C.primary, tie: C.blue, hat: 2 },
-  { x: 330, sc: 1, bw: 50, hr: 1.0, skin: '#F0C8A0', hair: '#2D2430', hs: 0, beard: 1, gl: 0, shirt: C.blue, tie: null, hat: 1 },
-  { x: 480, sc: 1, bw: 48, hr: 0.96, skin: '#C98F66', hair: '#1E1A20', hs: 2, beard: 0, gl: 1, shirt: C.silver, tie: C.primary, hat: 0 },
-  { x: 630, sc: 1, bw: 52, hr: 1.02, skin: '#E8B994', hair: '#5B3A29', hs: 3, beard: 2, gl: 0, shirt: C.mid, tie: null, hat: 0 },
-  { x: 780, sc: 1, bw: 48, hr: 0.98, skin: '#F0C8A0', hair: '#C9A25A', hs: 5, beard: 0, gl: 0, shirt: mix(C.blue, C.white, 0.45), tie: null, hat: 1 },
-  { x: 930, sc: 1, bw: 62, hr: 1.08, skin: '#D9A27C', hair: '#3B2A22', hs: 1, beard: 2, gl: 0, shirt: shade(C.primary, 0.8), tie: null, hat: 0 },
-  { x: 1080, sc: 1, bw: 50, hr: 1.0, skin: '#B9805C', hair: '#18141A', hs: 4, beard: 3, gl: 1, shirt: C.white, tie: C.mid, hat: 0 },
-  { x: 1230, sc: 1, bw: 47, hr: 0.97, skin: '#EFC9A6', hair: '#B5532B', hs: 0, beard: 1, gl: 0, shirt: mix(C.mid, C.white, 0.3), tie: null, hat: 0 },
+  { x: 330, sc: 1, bw: 50, hr: 1.0, skin: '#E2B68E', hair: '#14101A', hs: 0, beard: 1, gl: 0, shirt: C.blue, tie: null, hat: 1 },
+  { x: 480, sc: 1, bw: 48, hr: 0.96, skin: '#DCAA80', hair: '#0F0C12', hs: 2, beard: 0, gl: 1, shirt: C.silver, tie: C.primary, hat: 0 },
+  { x: 630, sc: 1, bw: 52, hr: 1.02, skin: '#E6B88F', hair: '#0F0C12', hs: 1, beard: 1, ba: 0.6, gl: 0, shirt: C.mid, tie: null, hat: 0 },       // bald, short black beard
+  { x: 780, sc: 1, bw: 48, hr: 0.98, skin: '#EBC29B', hair: '#14101A', hs: 5, beard: 0, gl: 0, shirt: mix(C.blue, C.white, 0.45), tie: null, hat: 1 },
+  { x: 930, sc: 1, bw: 62, hr: 1.08, skin: '#DDAE82', hair: '#0F0C12', hs: 1, beard: 2, gl: 0, shirt: shade(C.primary, 0.8), tie: null, hat: 0 },   // bald, full thick black beard
+  { x: 1080, sc: 1, bw: 50, hr: 1.0, skin: '#D8A57B', hair: '#18141A', hs: 4, beard: 3, gl: 1, shirt: C.white, tie: C.mid, hat: 0 },
+  { x: 1230, sc: 1, bw: 47, hr: 0.97, skin: '#E4B78F', hair: '#0F0C12', hs: 3, beard: 0, gl: 0, shirt: mix(C.mid, C.white, 0.3), tie: null, hat: 0 },
 ];
 const N = PEOPLE.length, WINNER = 5, X3 = PEOPLE[3].x, X4 = PEOPLE[4].x;
 const PILE = [[-31, 19], [-24.5, 19], [-18, 19], [-11.5, 19], [-5, 19], [-27.75, 12.5], [-21.25, 12.5], [-14.75, 12.5], [-8.25, 12.5], [-24.5, 6], [-18, 6], [-11.5, 6], [-21.25, -0.5], [-14.75, -0.5]];
@@ -172,10 +172,10 @@ function headDraw(c, p, o) {
   else if (p.hs === 4) { c.globalAlpha = 0.6; cap(0.58); c.globalAlpha = 1; }
   else if (p.hs === 5) { cap(0.5); c.beginPath(); c.ellipse(R * 0.25, -R * 1.02, R * 0.62, R * 0.28, -0.15, 0, TAU); c.fill(); }
   else if (p.hs === 2) { for (let k = 0; k < 9; k++) { const a = Math.PI * (1.05 + 0.1 * k); c.beginPath(); c.arc(Math.cos(a) * R * 0.98, Math.sin(a) * R * 0.98, R * 0.26, 0, TAU); c.fill(); } cap(0.5); }
-  else if (p.hs === 1) { c.beginPath(); c.arc(-R * 0.97, -R * 0.1, R * 0.16, 0, TAU); c.arc(R * 0.97, -R * 0.1, R * 0.16, 0, TAU); c.fill(); }
+  else if (p.hs === 1) { c.fillStyle = 'rgba(255,255,255,0.28)'; c.beginPath(); c.ellipse(-R * 0.28, -R * 0.62, R * 0.2, R * 0.1, -0.5, 0, TAU); c.fill(); }   // bald: scalp shine only
   // beard behind the mouth
   if (p.beard === 2 || p.beard === 1) {
-    c.globalAlpha = p.beard === 1 ? 0.28 : 1; c.fillStyle = p.hair;
+    c.globalAlpha = p.beard === 1 ? (p.ba || 0.28) : 1; c.fillStyle = p.hair;
     c.beginPath(); c.arc(0, 0, R * 1.02, Math.PI * 0.1, Math.PI * 0.9); c.quadraticCurveTo(0, p.beard === 2 ? R * 0.05 : R * 0.2, R * 0.97 * Math.cos(Math.PI * 0.1), R * 1.02 * Math.sin(Math.PI * 0.1)); c.fill(); c.globalAlpha = 1;
   }
   // eyes and brows

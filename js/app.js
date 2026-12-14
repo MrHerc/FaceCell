@@ -604,7 +604,7 @@ function renderFrame(now, dt, ffs, dtMs = dt * 1000) {
   if (tracker && src && !idle) for (const c of tracker.candidates(now)) cands.push(toCanvas(c, lastRaw ? lastRaw.sw : src.w, lastRaw ? lastRaw.sh : src.h, layout, state.mirror));
   overlay.update(dtMs, { faces: idle ? [] : ffs, candidates: cands, W, H, level, idle, running: state.running, capturing: state.capturing, steps: CFG.levels[level].rafSkip });
   if (!idle) overlay.draw(ctx);
-  if (!idle || forcedIdle === false) {
+  if ((!idle || forcedIdle === false) && !stageOn()) {   // v3.3.3: no costumes over the swap scenes (the tracked face's costume used to cover the whole screen)
     featuresOnBefore({ ctx, state, flags: FLAGS }, dt, ffs, W, H, now);   // v3.3 C hook: under the costume layer
     renderer.drawFaces(ctx, ffs, now, dt, W, H, state.mirror);
     if (reactions) { reactions.update(ffs, now, dt); reactions.draw(ctx, now); }
@@ -813,6 +813,11 @@ const sel = $('costumeSel');
 function fillSelect() { sel.innerHTML = '<option value="">Geyim: təsadüfi</option>' + costumes.map((c, i) => `<option value="${i}">${i + 1}. ${c.name}</option>`).join(''); }
 fillSelect();
 sel.addEventListener('change', () => force(sel.value === '' ? null : Number(sel.value)));
+// v3.3.3: face swap button (#swapBtn) and key W share this; the button shows the state through aria-pressed
+function swapSync() { $('swapBtn').setAttribute('aria-pressed', String(!!FLAGS.faceSwap)); }
+function toggleSwap() { const on = setFaceSwap(!FLAGS.faceSwap); swapSync(); toast(on ? 'Üz dəyişmə: aktiv' : 'Üz dəyişmə: söndürüldü'); }
+$('swapBtn').addEventListener('click', toggleSwap);
+swapSync();
 window.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
   const c = e.code;
@@ -820,7 +825,7 @@ window.addEventListener('keydown', (e) => {
   else if (c === 'KeyB') toggleBg(); else if (c === 'KeyH') actions.help(); else if (c === 'KeyP') photoMoment();
   else if (c === 'KeyE') toggleElf();
   else if (c === 'KeyK') toggleAon();
-  else if (c === 'KeyW') { const on = setFaceSwap(!FLAGS.faceSwap); toast(on ? 'Üz dəyişmə: aktiv' : 'Üz dəyişmə: söndürüldü'); }   // v3.3 F
+  else if (c === 'KeyW') toggleSwap();   // v3.3 F
   else if (c === 'KeyD' && !KIOSK) { DEBUG = !DEBUG; renderBootLog(); }
   else if (c === 'KeyV') cycleCamera();
   else if (c === 'Digit0' || c === 'Numpad0') { if (state.elfParty) { state.elfParty = false; tracker.setElfParty(false); } force(null); }

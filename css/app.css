@@ -228,6 +228,17 @@ body.aon-show .aon-btn{opacity:.85}
 body.aon-show.nocursor .aon-btn{opacity:0}
 .aon-btn:hover,.aon-btn:focus-visible{opacity:1!important}
 .aon-btn[aria-pressed="true"]{background:var(--az-primary);color:var(--az-white);border-color:var(--az-primary)}
+/* v3.3.3 face-swap button: left edge, one button slot above the aon button (the camera-off button sits below it); shows its state by fill + dot */
+.swap-btn{position:fixed;left:calc(var(--az-unit) * .5);top:calc(50% - var(--edge-btn) * 4 / 3);transform:translateY(-50%);z-index:30;width:var(--edge-btn);height:var(--edge-btn);padding:0;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--az-primary);border:var(--az-line);background:var(--az-white);opacity:.85;
+  transition:opacity .3s var(--az-ease),background-color .12s var(--az-ease),color .12s var(--az-ease)}
+.swap-btn svg{width:calc(var(--edge-btn) * .62);height:calc(var(--edge-btn) * .62);display:block}
+.swap-dot{position:absolute;right:2px;top:2px;width:calc(var(--edge-btn) * .22);height:calc(var(--edge-btn) * .22);border-radius:50%;background:var(--az-silver);border:2px solid var(--az-white)}
+.swap-btn[aria-pressed="true"]{background:var(--az-primary);color:var(--az-white);border-color:var(--az-primary)}
+.swap-btn[aria-pressed="true"] .swap-dot{background:var(--az-hl-green)}
+@media (orientation:portrait),(max-width:700px){.swap-btn{top:calc(30% - var(--edge-btn) * 4 / 3)}}
+body:not(.running) .swap-btn,body.camoff .swap-btn{display:none}
+.swap-btn:hover,.swap-btn:focus-visible{opacity:1!important}
 #aonStage{position:fixed;display:none;z-index:3;overflow:hidden;pointer-events:none;background:var(--az-silver);border-radius:var(--az-r);box-shadow:0 0 0 1px var(--az-tint-40)}
 #aonStage canvas{position:absolute;left:0;top:0;display:block}
 /* ==/AON== */
