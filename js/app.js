@@ -11,6 +11,7 @@ import { clampDt, isCalm, motionInfo } from './motion.js';
 import { THEME } from './theme.js';
 import { ambient, ambientEnabled, createAmbient } from './ambient.js';
 import { createCameraMode, LABEL as CAM_LABEL } from './camera_mode.js';
+import { createHold } from './hold_mode.js';
 import { initFeatures, onFrame as featuresOnFrame, onBefore as featuresOnBefore } from './features.js';   // v3.3 hook points
 import './glow.js'; import './gesture.js';   // v3.3 C: features register themselves (flags: baldGlow, gesture)
 import './features/index.js';                                                // v3.3 F: registers faceswap and smokeSanta
@@ -688,6 +689,7 @@ function tick(now) {
   document.body.classList.toggle('idle', idle);
   idleA += ((idle ? 1 : 0) - idleA) * Math.min(1, dt * (idle ? 3 : 9)); // back to the camera within ~0.4 s
   const ffs = FORCE_IDLE && !stageOn() ? [] : tracker.faceFrames(now, layout, state.mirror, 1, level);
+  hold.frame();
   renderFrame(now, dt, ffs, raw * 1000);
   hudAvoid(now, ffs);
   if (aonOn) { const kk = canvas.clientWidth / Math.max(1, W); aonFaces = ffs.map((f) => { const b = f.box, q = f.bb || [b.x, b.y, b.x + b.w, b.y + b.h]; return { x0: Math.min(q[0], b.x) * kk, y0: Math.min(q[1], b.y) * kk, x1: Math.max(q[2], b.x + b.w) * kk, y1: Math.max(q[3], b.y + b.h) * kk }; }); }
@@ -818,6 +820,10 @@ function swapSync() { $('swapBtn').setAttribute('aria-pressed', String(!!FLAGS.f
 function toggleSwap() { const on = setFaceSwap(!FLAGS.faceSwap); swapSync(); toast(on ? 'Üz dəyişmə: aktiv' : 'Üz dəyişmə: söndürüldü'); }
 $('swapBtn').addEventListener('click', toggleSwap);
 swapSync();
+// v3.3.5: hold the current idle slide (button #holdBtn, key L; H is the help key). Session only, not stored.
+const hold = createHold({ getScenes: () => scenes, button: $('holdBtn'), onChange: (on) => toast(on ? 'Slayd saxlanıldı' : 'Rotasiya davam edir') });
+$('holdBtn').addEventListener('click', hold.toggle);
+window.__nycamHold = hold;
 window.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
   const c = e.code;
@@ -825,6 +831,7 @@ window.addEventListener('keydown', (e) => {
   else if (c === 'KeyB') toggleBg(); else if (c === 'KeyH') actions.help(); else if (c === 'KeyP') photoMoment();
   else if (c === 'KeyE') toggleElf();
   else if (c === 'KeyK') toggleAon();
+  else if (c === 'KeyL') hold.toggle();
   else if (c === 'KeyW') toggleSwap();   // v3.3 F
   else if (c === 'KeyD' && !KIOSK) { DEBUG = !DEBUG; renderBootLog(); }
   else if (c === 'KeyV') cycleCamera();
@@ -860,7 +867,7 @@ $('startBtn').addEventListener('click', begin);
 // the settings panel, cards, the X button or form controls are ignored; while faces are tracked scenes are hidden, so this only moves the queue.
 // v3.3.4: one primary pointer, the press must also start on a free area, nothing happens while idle scenes are hidden (faces shown);
 // the manager ignores clicks mid-fade and during clock specials.
-const CLICK_SKIP = 'button, a, input, select, label, #gear, #exitFs, #swapBtn, .screen, .card, #photo, #help, [data-act]';
+const CLICK_SKIP = 'button, a, input, select, label, #gear, #exitFs, #swapBtn, #holdBtn, .screen, .card, #photo, #help, [data-act]';
 let clickDownOk = false;
 window.addEventListener('pointerdown', (e) => { clickDownOk = e.isPrimary !== false && !(e.target.closest && e.target.closest(CLICK_SKIP)); });
 window.addEventListener('pointerup', (e) => {

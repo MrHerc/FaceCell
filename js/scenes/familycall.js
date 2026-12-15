@@ -341,7 +341,8 @@ export default defineScene({
     const wg = sstep(1, 2, T) * (1 - sstep(37.5, 39, T));
     if (wg > 0.01) {
       ctx.lineCap = 'round';
-      for (let i = 0; i < 3; i++) { const u = ((T / 2.5) + i / 3) % 1, rad = 60 + 150 * u; ctx.strokeStyle = CO.white; ctx.globalAlpha = 0.6 * wg * Math.sin(Math.PI * u) ; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(pcx + 36, pcy - 12, rad, -0.62, 0.62); ctx.stroke(); }
+      // v3.3.5: three evenly phased arcs (period 2.5 s divides 40), small radius so they stay between phone and globe and never stack or cross the text
+      for (let i = 0; i < 3; i++) { const u = ((T / 2.5) + i / 3) % 1, rad = 34 + 78 * u; ctx.strokeStyle = CO.white; ctx.globalAlpha = 0.7 * wg * Math.sin(Math.PI * u) * (1 - u * 0.4); ctx.lineWidth = 4 - 1.5 * u; ctx.beginPath(); ctx.arc(pcx + 36, pcy - 12, rad, -0.5, 0.5); ctx.stroke(); }
       ctx.globalAlpha = 1;
     }
     phone(ctx, pcx, pcy, -0.1, T, dbg.sec, conn, dotsN, tAl);

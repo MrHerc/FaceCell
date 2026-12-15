@@ -239,6 +239,17 @@ body.aon-show.nocursor .aon-btn{opacity:0}
 @media (orientation:portrait),(max-width:700px){.swap-btn{top:calc(30% - var(--edge-btn) * 4 / 3)}}
 body:not(.running) .swap-btn,body.camoff .swap-btn{display:none}
 .swap-btn:hover,.swap-btn:focus-visible{opacity:1!important}
+/* v3.3.5 hold-slide button: left edge, two button slots above the aon button (swap sits between); pressed = filled, like the swap button */
+.hold-btn{position:fixed;left:calc(var(--az-unit) * .5);top:calc(50% - var(--edge-btn) * 8 / 3);transform:translateY(-50%);z-index:30;width:var(--edge-btn);height:var(--edge-btn);padding:0;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--az-primary);border:var(--az-line);background:var(--az-white);opacity:.85;
+  transition:opacity .3s var(--az-ease),background-color .12s var(--az-ease),color .12s var(--az-ease)}
+.hold-btn svg{width:calc(var(--edge-btn) * .58);height:calc(var(--edge-btn) * .58);display:block}
+.hold-btn[aria-pressed="true"]{background:var(--az-primary);color:var(--az-white);border-color:var(--az-primary);opacity:1}
+@media (orientation:portrait),(max-width:700px){.hold-btn{top:calc(30% - var(--edge-btn) * 8 / 3)}}
+body:not(.running) .hold-btn{display:none}
+body.nocursor .hold-btn:not([aria-pressed="true"]){opacity:0;pointer-events:none}
+body.aon-side-left .hold-btn{left:auto;right:calc(var(--az-unit) * .5)}
+.hold-btn:hover,.hold-btn:focus-visible{opacity:1!important}
 #aonStage{position:fixed;display:none;z-index:3;overflow:hidden;pointer-events:none;background:var(--az-silver);border-radius:var(--az-r);box-shadow:0 0 0 1px var(--az-tint-40)}
 #aonStage canvas{position:absolute;left:0;top:0;display:block}
 /* ==/AON== */

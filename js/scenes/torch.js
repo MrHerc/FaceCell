@@ -12,7 +12,8 @@ export default function create(shared) {
   let W = 0, H = 0, S = 1, far = null, near = null, pad = 0, built = false;
   let sprF = null, sprW = null, sprE = null, sprS = null, sprB = null;
   const twk = new Float32Array(30 * 3);
-  const fx = new Float32Array(3), fy = new Float32Array(3), fsc = new Float32Array(3);
+  const NF = 5, NR = 9, NL = 9;   // flames (brazier + 4 poles), ridge bearers, sky lanterns spread over the full width
+  const fx = new Float32Array(NF), fy = new Float32Array(NF), fsc = new Float32Array(NF);
   let ws = 1, flick = 1, acc = 0, bump = 0, bulbs = [], wacc = 0;
   const last = new Float32Array(2 * NW), fo = [0, 0];
   const paths = [[0.985, 0.735, 0.8, 0.79, 0.565, 0.85, -1], [0.015, 0.735, 0.2, 0.79, 0.435, 0.85, 1]];   // x0 y0 cx cy x1 y1 dir
@@ -32,6 +33,8 @@ export default function create(shared) {
     const mg = glowSprite(256, ...btr(C.hlYellow, 0.93), 0.9); x.globalAlpha = 0.7; x.drawImage(mg, wf * 0.12 - H * 0.2, H * 0.22 - H * 0.2, H * 0.4, H * 0.4); x.globalAlpha = 1;
     x.fillStyle = bt(C.hlYellow, 0.97); x.beginPath(); x.arc(wf * 0.12, H * 0.22, H * 0.04, 0, TAU); x.fill();
     freeCanvas(mg);
+    // warm glow behind the middle of the skyline so the centre of the frame is not a blank sky
+    const cg = glowSprite(256, ...btr(C.hlOrange, 0.5), 0.9); x.globalAlpha = 0.34; x.drawImage(cg, wf / 2 - H * 0.75, base - H * 0.5, H * 1.5, H * 0.8); x.globalAlpha = 1; freeCanvas(cg);
     // skyline sits in pad-shifted coordinates so Flame Towers / Maiden Tower use the visible width
     const blocks = cityBlocks(wf, S, rand);
     x.save(); x.translate(pad, 0);
@@ -70,8 +73,10 @@ export default function create(shared) {
     fx[0] = W * 0.5; fy[0] = H * 0.86; fsc[0] = 1;
     fx[1] = W * 0.06; fy[1] = H * 0.78; fsc[1] = 0.42;
     fx[2] = W * 0.94; fy[2] = H * 0.78; fsc[2] = 0.42;
+    fx[3] = W * 0.26; fy[3] = H * 0.79; fsc[3] = 0.36;
+    fx[4] = W * 0.74; fy[4] = H * 0.79; fsc[4] = 0.36;
     n.lineCap = 'round';
-    for (let k = 1; k < 3; k++) {
+    for (let k = 1; k < NF; k++) {
       n.lineWidth = 11 * S; n.strokeStyle = bt(C.primary, 0.2); n.beginPath(); n.moveTo(fx[k], fy[k] + 150 * S); n.lineTo(fx[k], fy[k] - 8 * S); n.stroke();
       n.fillStyle = bt(C.primary, 0.12); n.beginPath(); n.moveTo(fx[k] - 20 * S, fy[k] - 28 * S); n.lineTo(fx[k] + 20 * S, fy[k] - 28 * S); n.lineTo(fx[k] + 11 * S, fy[k] + 6 * S); n.lineTo(fx[k] - 11 * S, fy[k] + 6 * S); n.closePath(); n.fill();
     }
@@ -113,7 +118,7 @@ export default function create(shared) {
   function ember(dt) {
     acc += dt * 26;
     while (acc >= 1) {
-      acc -= 1; const k = rand() < 0.75 ? 0 : (rand() < 0.5 ? 1 : 2);
+      acc -= 1; const k = rand() < 0.7 ? 0 : 1 + ((rand() * 4) | 0);
       spark(fx[k] + (rand() - 0.5) * 60 * S * fsc[k], fy[k] - 40 * S * fsc[k], 60 + rand() * 140, 3 + rand() * 4, 2 + rand() * 2.4);
     }
   }
@@ -139,7 +144,7 @@ export default function create(shared) {
         if (tsa < 3) bump += (1 - Math.exp(-tsa * 8)) * Math.exp(-tsa * 1.6);
       }
       flick = 0.82 + 0.18 * wave(t * 9) + 0.07 * wave(t * 23 + 3);
-      for (let k = 0; k < 3; k++) emit(k, dt);
+      for (let k = 0; k < NF; k++) emit(k, dt);
       ember(dt);
       wacc += dt * 14;
       while (wacc >= 1) {   // sparks off the walkers' torches
@@ -186,11 +191,18 @@ export default function create(shared) {
         drawWalker(ctx, px, py, h, pa[6], t * 6 + k * 1.7, a * 0.95, fo);
         wpos.push(fo[0], fo[1], sc, a, k);
       }
+      // ridge procession: small bearers spread over the whole width (loop = T, seamless), fading at the edges
+      for (let i = 0; i < NR; i++) {
+        const q = (i / NR + t / T) % 1, a = Math.min(1, q / 0.06, (1 - q) / 0.06) * 0.8, sc = 0.3 + 0.06 * (i % 3), h = 150 * ws * sc;
+        const px = q * W, py = H * 0.722 + (i % 3) * 0.006 * H;
+        drawWalker(ctx, px, py, h, 1, t * 7 + i * 2.1, a, fo);
+        wpos.push(fo[0], fo[1], sc, a, 20 + i);
+      }
       ctx.globalAlpha = 1;
       const fl = flick * (1 + bump * 0.3);
       ctx.globalAlpha = Math.min(1, 0.42 * fl); ctx.drawImage(sprW, fx[0] - H * 0.7, fy[0] - H * 0.5, H * 1.4, H * 1.0);
       ctx.globalAlpha = Math.min(1, 0.3 * fl); ctx.drawImage(sprW, fx[0] - H * 0.6, fy[0] - 0.06 * H, H * 1.2, H * 0.26);
-      for (let k = 1; k < 3; k++) { ctx.globalAlpha = 0.34 * flick; ctx.drawImage(sprW, fx[k] - H * 0.28, fy[k] - H * 0.26, H * 0.56, H * 0.52); }
+      for (let k = 1; k < NF; k++) { ctx.globalAlpha = 0.34 * flick; ctx.drawImage(sprW, fx[k] - H * 0.28, fy[k] - H * 0.26, H * 0.56, H * 0.52); }
       ctx.globalCompositeOperation = 'lighter';
       // Flame Towers LED glow, garland bulbs
       ctx.globalAlpha = 0.16 + 0.07 * Math.sin(t * 0.8);
@@ -199,6 +211,18 @@ export default function create(shared) {
       for (let i = 0, n = bulbs.length; i < n; i += 3) {
         ctx.globalAlpha = 0.55 + 0.35 * Math.sin(t * 1.3 + i * 0.9);
         const d = 26 * S; ctx.drawImage(sprB[bulbs[i + 2] | 0], bulbs[i] + ox - d / 2, bulbs[i + 1] - d / 2, d, d);
+      }
+      // brazier shimmer on the bay (centre) and slow sky lanterns across the full width
+      for (let i = 0; i < 12; i++) {
+        const y = H * (0.63 + 0.065 * ((i * 0.37) % 1)), sp = (i % 5 - 2) * 0.012 * H, wd = (60 + 40 * ((i * 0.61) % 1)) * S;
+        ctx.globalAlpha = 0.12 + 0.1 * (0.5 + 0.5 * Math.sin(t * 1.7 + i * 1.9)); ctx.fillStyle = C.hlYellow;
+        ctx.fillRect(W * 0.5 + sp * 5 - wd / 2 + Math.sin(t * 0.9 + i) * 8 * S, y, wd, 1.6 * S);
+      }
+      for (let i = 0; i < NL; i++) {
+        const q = (i * 0.37 + t / T) % 1, a = Math.min(1, q / 0.12, (1 - q) / 0.2) * 0.5;
+        const lx = W * (i + 0.5) / NL + Math.sin(t * 0.5 + i * 2) * 14 * S, ly = H * (0.56 - 0.46 * q), d = (16 + 6 * (i % 3)) * S;
+        ctx.globalAlpha = a; ctx.drawImage(sprF[1], lx - d, ly - d, d * 2, d * 2);
+        ctx.globalAlpha = a * 1.2 > 1 ? 1 : a * 1.2; ctx.drawImage(sprF[0], lx - d * 0.4, ly - d * 0.5, d * 0.8, d);
       }
       // walker torch flames and warm pools
       for (let i = 0; i < wpos.length; i += 5) {
