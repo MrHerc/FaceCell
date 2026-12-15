@@ -1,104 +1,22 @@
 // Scene `anniv30` (v3.3.5, 40 s seamless loop): Azercell 30th anniversary. Purple theatre curtains part, a warm and a cool spotlight sweep onto the
 // glossy "30 səninlə başlayır" logo, a small firework and confetti mark the reveal, garland lights twinkle in waves along the top valance, snow and
 // bokeh drift, then the curtains close again.
-// Logo: assets/anniv30_src.png (271 x 445, original untouched). At init the logo is cut out of the curtain photo in the browser (colour distance to a
-// per-column background estimate -> alpha mask, closed by 1-2 px), cropped, gently upscaled ONCE to its on-screen size and cached. The curtains are
-// drawn procedurally at full resolution (same purple), so the scene is sharp at 1080p and 4K. The logo pixels are never recoloured, redrawn or
-// stretched (uniform scale only); the light behind it is drawn before it, nothing is painted over it except a few tiny sparkles at its rim.
+// The curtains are drawn procedurally at full resolution (same purple), so the scene is sharp at 1080p and 4K; the light behind the lettering is
+// drawn before it, nothing is painted over it except a few tiny sparkles at its rim.
 // Loop seam: every moving part has a period dividing 40 s (snow, bokeh, garland, glow, sparkles use integer cycles per loop; the timeline starts and
 // ends closed). Flash rate: garland 0.25 Hz, sparkles <= 0.4 Hz, bursts at most 2 per second. Calm (reduced motion): one still frame at 14 s.
+// v3.3.9: the photo logo and the separate tagline are gone. The lettering "30 il səninlə başlayır" is redrawn as vector strokes (logo30.js):
+// after the curtains open it is written stroke by stroke (6.6-12.4 s), a light shine sweeps across (13-15.5 s), then a slow glow pulse (period 5 s).
 import { mk, g2, freeCanvas, glowSprite, dotSprite, mulberry32, TAU, safeBox, smooth } from './util.js';
+import { logo30View } from './logo30.js';
 import { C, mix, shade, rgb } from './brand.js';
 import { isCalm } from '../motion.js';
-const ASSET = (p) => new URL('../../assets/' + p, import.meta.url).href;
 
 const T = 40, CALM_T = 14;
 const fr = (x) => x - Math.floor(x);
 const sm = (a, b, x) => smooth((x - a) / (b - a));
 const lerp = (a, b, t) => a + (b - a) * t;
-const CLOSE_R = 2, D_MIN = 38, D_MAX = 80;           // logo mask: closing radius (px at source size), colour-distance ramp
-
-/* ------------------------------------------------------------------ logo cut-out (module cache, one decode for the whole session) */
-let logoSrc = null, logoState = 0, logoAspect = 1.85;
-const waiters = new Set();
-export const anniv30Debug = { crop: null, mode: 'none' };
-
-function morph(A, w, h, y0, y1, r, isMax) {
-  const B = new Float32Array(A.length);
-  for (let pass = 0; pass < 2; pass++) {
-    const src = pass ? B : A, dst = pass ? A : B;
-    for (let y = y0; y < y1; y++) for (let x = 0; x < w; x++) {
-      let v = isMax ? 0 : 1;
-      for (let k = -r; k <= r; k++) {
-        const xx = pass ? x : Math.min(w - 1, Math.max(0, x + k)), yy = pass ? Math.min(y1 - 1, Math.max(y0, y + k)) : y, s = src[yy * w + xx];
-        if (isMax ? s > v : s < v) v = s;
-      }
-      dst[y * w + x] = v;
-    }
-  }
-  return A;
-}
-function extractLogo(img) {
-  const w = img.naturalWidth, h = img.naturalHeight, c = mk(w, h), x = g2(c);
-  x.drawImage(img, 0, 0);
-  const d = x.getImageData(0, 0, w, h).data;
-  const yT0 = Math.round(h * 0.31), yT1 = Math.round(h * 0.36), yB0 = Math.round(h * 0.74), yB1 = Math.round(h * 0.79), yA = (yT0 + yT1) / 2, yZ = (yB0 + yB1) / 2;
-  const top = new Float32Array(w * 3), bot = new Float32Array(w * 3);
-  for (let i = 0; i < w; i++) for (let ch = 0; ch < 3; ch++) {
-    let s = 0, n = 0; for (let y = yT0; y < yT1; y++) { s += d[(y * w + i) * 4 + ch]; n++; } top[i * 3 + ch] = s / n;
-    s = 0; n = 0; for (let y = yB0; y < yB1; y++) { s += d[(y * w + i) * 4 + ch]; n++; } bot[i * 3 + ch] = s / n;
-  }
-  const A = new Float32Array(w * h);
-  for (let y = yT1; y < yB0; y++) {
-    const u = (y - yA) / (yZ - yA);
-    for (let i = 0; i < w; i++) {
-      // green channel only: the logo is light lilac (G high), the curtain is saturated purple (G low) and its fold shading barely moves G
-      const p = (y * w + i) * 4, dv = d[p + 1] - lerp(top[i * 3 + 1], bot[i * 3 + 1], u);
-      A[y * w + i] = sm(D_MIN, D_MAX, dv);
-    }
-  }
-  morph(A, w, h, yT1, yB0, 1, false); morph(A, w, h, yT1, yB0, 1, true);       // opening: drops 1-2 px wide fold streaks
-  morph(A, w, h, yT1, yB0, CLOSE_R, true); morph(A, w, h, yT1, yB0, CLOSE_R, false);
-  let x0 = w, x1 = -1, y0 = h, y1 = -1;
-  for (let y = yT1; y < yB0; y++) for (let i = 0; i < w; i++) if (A[y * w + i] > 0.5) { if (i < x0) x0 = i; if (i > x1) x1 = i; if (y < y0) y0 = y; if (y > y1) y1 = y; }
-  if (x1 < 0) throw new Error('anniv30: logo mask empty');
-  const pad = 3; x0 = Math.max(0, x0 - pad); y0 = Math.max(yT1, y0 - pad); x1 = Math.min(w - 1, x1 + pad); y1 = Math.min(yB0 - 1, y1 + pad);
-  const cw = x1 - x0 + 1, chh = y1 - y0 + 1, out = mk(cw, chh), ox = g2(out), od = ox.createImageData(cw, chh);
-  for (let y = 0; y < chh; y++) for (let i = 0; i < cw; i++) {
-    const s = ((y + y0) * w + i + x0) * 4, o = (y * cw + i) * 4;
-    od.data[o] = d[s]; od.data[o + 1] = d[s + 1]; od.data[o + 2] = d[s + 2]; od.data[o + 3] = Math.round(A[(y + y0) * w + i + x0] * 255);
-  }
-  ox.putImageData(od, 0, 0);
-  anniv30Debug.crop = [x0, y0, cw, chh]; anniv30Debug.mode = 'mask';
-  return out;
-}
-function loadLogo(cb) {
-  if (logoSrc) { cb(); return; }
-  waiters.add(cb);
-  if (logoState || typeof Image === 'undefined') return;
-  logoState = 1;
-  const img = new Image();
-  img.onload = () => {
-    try { logoSrc = extractLogo(img); logoAspect = logoSrc.width / logoSrc.height; } catch (e) { logoState = 0; anniv30Debug.mode = 'failed: ' + e.message; }
-    waiters.forEach((f) => f()); waiters.clear();
-  };
-  img.onerror = () => { logoState = 0; waiters.clear(); };
-  img.src = ASSET('anniv30_src.png');
-}
-/** One gentle upscale to the final size (two steps when > 2x), then a light unsharp mask on RGB only (alpha untouched). */
-function scaleLogo(src, w, h) {
-  let cur = src;
-  while (w > cur.width * 2.01) { const n = mk(cur.width * 2, Math.round(cur.height * 2)), nc = g2(n); nc.imageSmoothingEnabled = true; nc.imageSmoothingQuality = 'high'; nc.drawImage(cur, 0, 0, n.width, n.height); cur = n; }
-  const out = mk(w, h), oc = g2(out); oc.imageSmoothingEnabled = true; oc.imageSmoothingQuality = 'high'; oc.drawImage(cur, 0, 0, w, h);
-  try {
-    const k = w / src.width, bl = mk(w, h), bc = g2(bl);
-    bc.filter = 'blur(' + Math.max(1, k * 0.45).toFixed(2) + 'px)'; bc.drawImage(out, 0, 0); bc.filter = 'none';
-    const a = oc.getImageData(0, 0, w, h), b = bc.getImageData(0, 0, w, h), A = a.data, B = b.data;
-    for (let i = 0; i < A.length; i += 4) if (A[i + 3] > 40) for (let ch = 0; ch < 3; ch++) { const v = A[i + ch] + 0.55 * (A[i + ch] - B[i + ch]); A[i + ch] = v < 0 ? 0 : v > 255 ? 255 : v; }
-    oc.putImageData(a, 0, 0); freeCanvas(bl);
-  } catch (e) { /* tainted or no filter support: keep the plain upscale */ }
-  return out;
-}
+export const anniv30Debug = { crop: null, mode: 'vector' };
 
 /* ------------------------------------------------------------------ palette */
 const DEEP = shade(C.primary, 0.3), VALLEY = shade(C.primary, 0.42), RIDGE = mix(C.primary, C.mid, 0.28);
@@ -110,26 +28,24 @@ const rgba = (c, a) => 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')';
 export default function create(shared) {
   const rand = mulberry32(3030);
   let W = 0, H = 0, S = 1, built = false, st = 0, gen = 0, tt = 0;
-  let tagFs = 40, tagY = 0;
+  const logo = logo30View();
   let cx = 0, cy = 0, lw = 0, lh = 0, gapHalf = 0, gL = 0, gR = 0, ov = 0, closedL = 0, closedR = 0;
-  let bg = null, pL = null, pR = null, hL = null, hR = null, top = null, logo = null;
+  let bg = null, pL = null, pR = null, hL = null, hR = null, top = null;
   let sGlow = null, sDot = null, sStar = null, sCone = null, sBokeh = null, sPool = null;
   let bulbs = null, snow = null, bok = null, spk = null, conf = null, bursts = null, sparks = null;
   const free = () => {
-    [bg, pL, pR, hL, hR, top, logo, sDot, sPool].forEach(freeCanvas);
+    [bg, pL, pR, hL, hR, top, sDot, sPool].forEach(freeCanvas); logo.free();
     [sGlow, sStar, sCone, sBokeh].forEach((a) => a && a.forEach(freeCanvas));
-    bg = pL = pR = hL = hR = top = logo = sDot = sPool = sGlow = sStar = sCone = sBokeh = null; built = false;
+    bg = pL = pR = hL = hR = top = sDot = sPool = sGlow = sStar = sCone = sBokeh = null; built = false;
   };
 
   function layout() {
-    const lwN = 560 * S, lhN = lwN / logoAspect, box = safeBox(W, H, lwN * 1.3, lhN * 1.5);
-    lw = Math.round(Math.min(lwN, box.w * 0.7, W * 0.74)); lh = Math.round(lw / logoAspect);
-    // v3.3.7: reserve a band under the logo for the animated tagline (logo only scaled uniformly, never altered)
-    if (lh > H * 0.72) { lh = Math.round(H * 0.72); lw = Math.round(lh * logoAspect); }
+    const asp = logo.aspect, lwN = 780 * S, lhN = lwN / asp, box = safeBox(W, H, lwN * 1.3, lhN * 1.5);
+    lw = Math.round(Math.min(lwN, box.w * 0.8, W * 0.8)); lh = Math.round(lw / asp);
+    if (lh > H * 0.6) { lh = Math.round(H * 0.6); lw = Math.round(lh * asp); }
     cx = W / 2; cy = H * 0.45;
     if (box.cut === 1 && cx + lw * 0.62 > box.w) cx = Math.max(lw * 0.62, box.w - lw * 0.62);
     if (box.cut === 2 && cy + lh * 0.75 > box.h) cy = Math.max(lh * 0.75, box.h - lh * 0.75);
-    tagFs = Math.max(18, Math.min(W * 0.075, H * 0.065)); tagY = Math.min(H - tagFs * 0.9, cy + lh / 2 + tagFs * 1.05);
     ov = Math.round(W * 0.02);
     gapHalf = Math.min(Math.max(lw * 0.78, W * 0.26), W * 0.4);
     closedL = cx + ov; closedR = W - cx + ov;
@@ -267,18 +183,12 @@ export default function create(shared) {
     bursts.forEach((b, bi) => { for (let i = 0; i < b[3]; i++, q++) { sparks.b[q] = bi; sparks.a[q] = (i / b[3] + (r() - 0.5) / b[3]) * TAU; sparks.v[q] = (170 + r() * 190) * S * (0.55 + 0.45 * r()); sparks.k[q] = r() < 0.55 ? b[4] : (b[4] + 1 + Math.floor(r() * 3)) % 4; } });
   }
 
-  function bakeLogo() {
-    freeCanvas(logo); logo = null;
-    if (logoSrc) logo = scaleLogo(logoSrc, lw, lh);
-  }
   function build(w, h) {
     free(); W = w; H = h; S = h / 1080; layout();
     bakeBg(); bakeSprites(); bakeTop(); bakeParticles();
     pL = bakePanel(Math.max(8, Math.ceil(closedL)), 11, false, true); pR = bakePanel(Math.max(8, Math.ceil(closedR)), 23, false, false);
     hL = bakePanel(pL.width, 11, true, true); hR = bakePanel(pR.width, 23, true, false);
-    bakeLogo(); built = true;
-    const my = ++gen;
-    if (!logoSrc) loadLogo(() => { if (my !== gen || !built) return; const a = logoAspect; build(W, H); void a; });
+    logo.size(lw); built = true;
   }
 
   /** timeline pieces, all a function of tt in [0, 40) */
@@ -295,13 +205,13 @@ export default function create(shared) {
 
   return {
     name: 'anniv30', duration: T * 1000, warm: 0,
-    init(ctx, w, h) { st = 0; build(w, h); loadLogo(() => {}); globalThis.__anniv30 = { get T() { return tt; } }; },
+    init(ctx, w, h) { st = 0; build(w, h); globalThis.__anniv30 = { get T() { return tt; } }; },
     resize(w, h) { build(w, h); },
     update(dt) { st += dt; },
     draw(ctx) {
       if (!built) return;
       const calm = isCalm(), t = calm ? CALM_T : st % T; tt = t;
-      const o = openAt(t), rv = sm(5.2, 6.7, t) * (1 - sm(33, 36, t)), ci = sm(1, 3.5, t) * (1 - sm(32, 36, t));
+      const o = openAt(t), rv = sm(5.2, 6.7, t) * (1 - sm(33, 36, t)), wp = sm(6.6, 12.4, t), ls = (t - 13) / 2.5, ci = sm(1, 3.5, t) * (1 - sm(32, 36, t));
       ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
       ctx.drawImage(bg, 0, 0);
       ctx.globalCompositeOperation = 'lighter';
@@ -318,24 +228,9 @@ export default function create(shared) {
       const pulse = 0.8 + 0.2 * Math.sin(TAU * t / 5);
       ctx.globalAlpha = 0.5 * ci * pulse; ctx.drawImage(sPool, cx - lw * 0.95, cy - lh * 1.5, lw * 1.9, lh * 3);
       ctx.globalCompositeOperation = 'source-over';
-      // logo, unmodified: alpha and a uniform 4 % settle only
-      if (logo && rv > 0.003) { const k = 0.96 + 0.04 * rv; ctx.globalAlpha = rv; ctx.drawImage(logo, cx - lw * k / 2, cy - lh * k / 2, lw * k, lh * k); ctx.globalAlpha = 1; }
-      // tagline "30 səninlə başlayır": word by word slide-up + fade, glow sweep, then a gentle shimmer (all periods divide 40 s)
-      if (rv > 0.003 && t > 7) {
-        const words = ['30', 'səninlə', 'başlayır'], fs = tagFs, gap = fs * 0.34;
-        ctx.font = '800 ' + fs.toFixed(1) + 'px "Segoe UI", "Helvetica Neue", Arial, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
-        const ws = words.map((s) => ctx.measureText(s).width), tw = ws.reduce((a, b) => a + b, 0) + gap * 2;
-        let x = cx - tw / 2; const out = 1 - sm(33, 36, t), sweep = sm(10.5, 13, t) * (1 - sm(13, 15.5, t)), shim = 0.5 + 0.5 * Math.sin(TAU * t / 5);
-        ctx.shadowColor = 'rgba(255,214,120,' + (0.35 + 0.25 * shim).toFixed(2) + ')'; ctx.shadowBlur = fs * 0.35;
-        for (let i = 0; i < 3; i++) {
-          const e = sm(7.2 + i * 0.6, 8.2 + i * 0.6, t), y = tagY + (1 - e) * fs * 0.6;
-          const g = ctx.createLinearGradient(x, 0, x + ws[i], 0);
-          const sp = fr(t / 40 * 4 + i * 0.0) , hi = Math.min(1, sweep * 1.2 + 0.0);
-          g.addColorStop(0, '#FFFFFF'); g.addColorStop(0.5, mix(GOLD, '#FFFFFF', 0.25 * shim + 0.2 * hi)); g.addColorStop(1, GOLD); void sp;
-          ctx.globalAlpha = e * out; ctx.fillStyle = i === 0 ? GOLD : g; ctx.fillText(words[i], x, y); x += ws[i] + gap;
-        }
-        ctx.shadowBlur = 0; ctx.shadowColor = 'transparent'; ctx.globalAlpha = 1;
-      }
+      // lettering: handwriting reveal (6.6-12.4 s), shine sweep (13-15.5 s), slow glow pulse (period 5 s, divides 40 s)
+      logo.draw(ctx, cx, cy, { p: wp, alpha: 1 - sm(33, 36, t), pulse: 0.5 + 0.5 * Math.sin(TAU * t / 5), shine: ls });
+      ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
       // curtains
       const wl = lerp(closedL, gL, o), wr = lerp(closedR, gR, o), fl = Math.sin(TAU * t / 20), H4 = H;
       ctx.drawImage(pL, 0, 0, wl, H4); ctx.drawImage(pR, W - wr, 0, wr, H4);

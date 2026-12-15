@@ -31,11 +31,16 @@ export function createHold({ getScenes, button, onChange = () => {} }) {
   }
   // called every frame by app.js: engages once a running crossfade is over, drops the hold when a clock special (New Year) takes over
   function frame() {
+    if (settle) { settle--; return; }
     const s = getScenes(); if (!want || !s || !s.state) return;
     const st = s.state;
     if (held) { if (st.special) set(false); return; }
     if (st.next || st.special || /^(finalMinute|celebration)$/.test(st.active)) return;   // wait for the transition
     engage(s);
   }
-  return { set, toggle: () => set(!want), frame, get on() { return want; }, get held() { return held; } };
+  // v3.3.10: lets the prev/next buttons move while held: lifts the pin, runs fn; frame() pins the new slide when its crossfade ends
+  // settle: state.next is refreshed one frame late, so frame() must not re-pin (force() would cancel the fade) for 3 frames
+  let settle = 0;
+  const run = (fn) => { if (held) release(); settle = 3; return fn(); };
+  return { run, set, toggle: () => set(!want), frame, get on() { return want; }, get held() { return held; } };
 }

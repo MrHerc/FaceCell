@@ -9,6 +9,8 @@ import { C, mix, shade } from './brand.js';
 import { THEME } from '../theme.js';
 import { isCalm } from '../motion.js';
 import { PEOPLE, drawPerson } from './cake30_people.js';
+import { logo30View, markStrokes } from './logo30.js';
+const brand = logo30View();
 
 const T = 40, CALM_T = 20, WW = 1600, WH = 900, TABLE = 575;
 const fr = (x) => x - Math.floor(x);
@@ -16,12 +18,18 @@ const sm = (a, b, x) => smooth((x - a) / (b - a));
 const lerp = (a, b, t) => a + (b - a) * t;
 const hs = (i) => fr(Math.sin(i * 127.1 + 311.7) * 43758.5453);
 const FONT = THEME.font.family;
-const COLS = 6, ROWS = 3, CW = 640 / COLS, CH = 160 / ROWS, CX0 = 480, CY0 = 650, THICK = 46;
-// cut order: right columns first, front row first
-const ORDER = [[5, 2], [5, 1], [5, 0], [4, 2], [4, 1], [4, 0], [3, 2], [3, 1], [3, 0], [2, 2]];
-const WHO = [3, 1, 5, 0, 6, 2, 4, 0, 3, 5];
+// v3.3.9: the tall sheet cake lies on the table in slight perspective (top edge WT wide, bottom edge WB wide), centred on x = 800, board bottom at y 892.
+// Art is drawn flat as a 3:4 plan (AW x AH, K x resolution), warped once into the trapezoid (buildArt) and clipped per cell when slices are cut.
+const AW = 300, AH = 400, K = 3, COLS = 5, ROWS = 4, CX = 800, Y0 = 552, CAKE_H = 300, WT = 224, WB = 290, THICK = 20;
+const CW = WB / COLS, CH = CAKE_H / ROWS;
+const wAt = (v) => WT + (WB - WT) * v;
+const cellP = (u, v) => [CX + (u - 0.5) * wAt(v), Y0 + v * CAKE_H];
+// cut order: left column first (only the empty left rim), then the right rim and top cells; ribbon and 30 stay readable most of the loop
+const ORDER = [[0, 3], [0, 2], [0, 1], [0, 0], [4, 3], [4, 0], [3, 0], [4, 2], [4, 1], [2, 0]];
+const WHO = [2, 1, 5, 0, 6, 2, 4, 0, 4, 5];   // v3.3.9: the centre man (3) has no plate any more
 const EV0 = 5, EV_DT = 3, EV_D = 2.2;
 const PX = [215, 392, 596, 800, 1004, 1208, 1385];
+const PLATE = PX.map((x) => [x, 592]); 
 const SKIN = ['#D9A878', '#C99468', '#D8AE82', '#CF9C6E', '#C08A5E', '#D6A57A', '#C9966A'];
 const HAIR = '#15110f';
 // 0 bald+stubble, light-blue jacket | 1 bald+thick beard, brown shirt | 2..5 varied | 6 black-and-white, handlebar moustache
@@ -49,28 +57,76 @@ export default function create(shared) {
   }
   /* -------------------------------------------------------------- cake art (plan view 640 x 320, drawn at 2x, shown at 640 x 160) */
   function buildArt() {
-    art = mkc(1280, 640); const x = art.getContext('2d'); x.scale(2, 2);
-    const g = x.createLinearGradient(0, 0, 640, 320); g.addColorStop(0, '#9A4AA4'); g.addColorStop(0.5, '#86408F'); g.addColorStop(1, '#6B2F80');
-    x.fillStyle = g; x.fillRect(0, 0, 640, 320);
+    // 1) flat plan, AW x AH, drawn at K x. Shapes are traced in the photo's pixel coordinates; uv() maps a photo point into the plan through the
+    //    photo's own cake quad (inverse bilinear), so the photo's skew and perspective are removed before the plan is warped for the scene.
+    const flat = mkc(AW * K, AH * K); const x = flat.getContext('2d'); x.scale(K, K);
+    const Q = [[165, 470], [808, 458], [1110, 1268], [185, 1500]];   // photo corners TL, TR, BR, BL of the cake top
+    const bil = (u, v, i) => (1 - u) * (1 - v) * Q[0][i] + u * (1 - v) * Q[1][i] + u * v * Q[2][i] + (1 - u) * v * Q[3][i];
+    const uv = (px, py) => {
+      let u = 0.5, v = 0.5;
+      for (let it = 0; it < 12; it++) {
+        const ex = bil(u, v, 0) - px, ey = bil(u, v, 1) - py;
+        const a = (1 - v) * (Q[1][0] - Q[0][0]) + v * (Q[2][0] - Q[3][0]), b = (1 - u) * (Q[3][0] - Q[0][0]) + u * (Q[2][0] - Q[1][0]);
+        const c = (1 - v) * (Q[1][1] - Q[0][1]) + v * (Q[2][1] - Q[3][1]), d = (1 - u) * (Q[3][1] - Q[0][1]) + u * (Q[2][1] - Q[1][1]);
+        const det = a * d - b * c; if (Math.abs(det) < 1e-9) break;
+        u -= (d * ex - b * ey) / det; v -= (-c * ex + a * ey) / det;
+      }
+      return [u * AW, v * AH];
+    };
+    const P = (px, py) => uv(px, py), SC = AW / 780;   // SC: photo pixels -> plan units
+    const mv = (px, py) => x.moveTo(...P(px, py)), bz = (a, b, c, d, e, f) => x.bezierCurveTo(...P(a, b), ...P(c, d), ...P(e, f));
+    const arc = (cx, cy, a, b, rot, t0, t1, n = 90) => {   // elliptical arc in photo pixels, sampled and mapped
+      for (let i = 0; i <= n; i++) {
+        const th = t0 + (t1 - t0) * i / n, ex = a * Math.cos(th), ey = b * Math.sin(th);
+        const p = P(cx + ex * Math.cos(rot) - ey * Math.sin(rot), cy + ex * Math.sin(rot) + ey * Math.cos(rot)); i ? x.lineTo(...p) : x.moveTo(...p);
+      }
+    };
+    x.save(); x.beginPath(); x.roundRect(0, 0, AW, AH, 16); x.clip();   // rounded corners
+    // matte purple, lighter violet in the middle, darker toward the edges
+    x.fillStyle = '#86398C'; x.fillRect(0, 0, AW, AH);
+    const g = x.createRadialGradient(AW * 0.55, AH * 0.5, 10, AW * 0.5, AH * 0.5, AH * 0.62); g.addColorStop(0, '#A15AA6'); g.addColorStop(0.55, '#8E4294'); g.addColorStop(1, '#7A3084');
+    x.fillStyle = g; x.fillRect(0, 0, AW, AH);
     x.globalAlpha = 0.07; x.fillStyle = '#fff';
-    for (let i = 0; i < 40; i++) x.fillRect(hs(i) * 600, hs(i + 90) * 300, 40 + hs(i + 5) * 80, 2);
+    for (let i = 0; i < 70; i++) x.fillRect(hs(i) * 260, 24 + hs(i + 90) * 350, 20 + hs(i + 5) * 50, 1);
     x.globalAlpha = 1;
-    // ribbon, blue at the top to teal at the bottom
-    const rg = x.createLinearGradient(0, 0, 0, 320); rg.addColorStop(0, '#0E9CE6'); rg.addColorStop(0.55, '#1BA2C0'); rg.addColorStop(1, '#17AB88');
-    x.strokeStyle = rg; x.lineWidth = 50; x.lineCap = 'butt'; x.beginPath(); x.moveTo(190, -4); x.bezierCurveTo(95, 70, 80, 200, 210, 324); x.stroke();
-    // white script 30
-    x.strokeStyle = '#FFFFFF'; x.lineCap = 'round'; x.lineJoin = 'round'; x.shadowColor = 'rgba(40,10,60,.35)'; x.shadowBlur = 5; x.shadowOffsetY = 2;
-    x.lineWidth = 17; x.beginPath(); x.moveTo(262, 105); x.bezierCurveTo(300, 70, 372, 88, 352, 138); x.bezierCurveTo(338, 168, 300, 150, 282, 158);
-    x.bezierCurveTo(332, 150, 392, 186, 350, 232); x.bezierCurveTo(318, 262, 268, 246, 262, 226); x.stroke();
-    x.lineWidth = 21; x.beginPath(); x.ellipse(456, 176, 62, 88, -0.3, 0, TAU); x.stroke();
-    x.lineWidth = 12; x.beginPath(); x.moveTo(438, 200); x.bezierCurveTo(470, 214, 492, 190, 480, 168); x.stroke();
-    x.shadowColor = 'transparent'; x.beginPath(); x.fillStyle = '#fff'; x.arc(484, 150, 8, 0, TAU); x.fill();
-    // twisted rope border
-    for (let pass = 0; pass < 2; pass++) {
-      x.strokeStyle = pass ? '#7A3A92' : '#4C1D68'; x.lineWidth = pass ? 12 : 17;
-      for (let i = 0; i < 46; i++) { const px = 8 + i * 13.7; for (const py of [10, 310]) { x.beginPath(); x.moveTo(px - 5, py - 9); x.lineTo(px + 5, py + 9); x.stroke(); } }
-      for (let i = 0; i < 24; i++) { const py = 8 + i * 13.4; for (const px of [10, 630]) { x.beginPath(); x.moveTo(px - 9, py - 5); x.lineTo(px + 9, py + 5); x.stroke(); } }
-    }
+    // ribbon: wider, airbrushed blue (top) to teal (bottom); starts at the top edge centre-left, bends left, sweeps down and right to the bottom edge
+    const L0 = [[428, 440], [430, 478], [447, 520], [360, 588], [302, 658], [296, 760], [330, 870], [400, 990], [500, 1100], [600, 1205], [690, 1330], [700, 1420]];
+    const R0 = [[527, 440], [527, 500], [528, 575], [430, 628], [390, 702], [405, 802], [450, 902], [520, 1002], [610, 1112], [700, 1212], [776, 1318], [790, 1420]];
+    const L = [], R = [];   // widen by 18% about the centre line
+    for (let i = 0; i < L0.length; i++) { const cx = (L0[i][0] + R0[i][0]) / 2, cy = (L0[i][1] + R0[i][1]) / 2, hx = (R0[i][0] - L0[i][0]) / 2 * 1.1, hy = (R0[i][1] - L0[i][1]) / 2 * 1.1; L.push([cx - hx, cy - hy]); R.push([cx + hx, cy + hy]); }
+    const top = P(470, 440), bot = P(740, 1330);
+    const rg = x.createLinearGradient(0, top[1], 0, bot[1]); rg.addColorStop(0, '#1790E4'); rg.addColorStop(0.35, '#1B9AD6'); rg.addColorStop(0.62, '#1AA3B8'); rg.addColorStop(0.85, '#17A99A'); rg.addColorStop(1, '#14A887');
+    x.fillStyle = rg; x.beginPath(); mv(...L[0]);
+    for (let i = 1; i < L.length - 1; i++) { const m = [(L[i][0] + L[i + 1][0]) / 2, (L[i][1] + L[i + 1][1]) / 2]; x.quadraticCurveTo(...P(...L[i]), ...P(...m)); }
+    x.lineTo(...P(...L[L.length - 1])); x.lineTo(...P(...R[R.length - 1]));
+    for (let i = R.length - 2; i > 0; i--) { const m = [(R[i][0] + R[i - 1][0]) / 2, (R[i][1] + R[i - 1][1]) / 2]; x.quadraticCurveTo(...P(...R[i]), ...P(...m)); }
+    x.lineTo(...P(...R[0])); x.closePath(); x.fill();
+    // white glossy cursive 30, thick even strokes
+    const white = x.createLinearGradient(...P(400, 690), ...P(850, 1050)); white.addColorStop(0, '#FFFFFF'); white.addColorStop(0.6, '#F6F2FA'); white.addColorStop(1, '#E6DDF0');
+    x.strokeStyle = white; x.fillStyle = '#fff'; x.lineCap = 'round'; x.lineJoin = 'round'; x.shadowColor = 'rgba(40,10,60,.38)'; x.shadowBlur = 3; x.shadowOffsetY = 1.5;
+    // v3.3.9: the "30" with the small "il" inside the 0 is the anniv30 logo glyph (logo30.js), 3 above the 0 as on the photo, drawn in plan units
+    const mark = markStrokes((px, py, part) => [96 + (px - 10 - (part ? 120 : 0)) / 230 * 154, 62 + (py + 255 + (part ? 285 : 0)) / 590 * 250]);
+    x.lineWidth = 15;
+    mark.forEach((d, i) => { x.lineWidth = i < 2 ? 15 : 6; x.stroke(new Path2D(d)); });
+    x.shadowColor = 'transparent';
+    x.restore();
+    // thick twisted rope border with clear bumps on all four sides (drawn on top, not clipped)
+    x.save(); x.beginPath(); x.roundRect(0, 0, AW, AH, 16); x.clip();
+    const RW = 17, BAND = '#6C2C80'; x.strokeStyle = BAND; x.lineWidth = RW * 2; x.beginPath(); x.roundRect(0, 0, AW, AH, 16); x.stroke();
+    x.restore();
+    const bump = (cx, cy, ang) => {
+      x.save(); x.translate(cx, cy); x.rotate(ang);
+      x.fillStyle = '#7D3C92'; x.strokeStyle = '#4C1B62'; x.lineWidth = 1.2; x.beginPath(); x.ellipse(0, 0, 11, 6.6, 0, 0, TAU); x.fill(); x.stroke();
+      x.strokeStyle = '#A468B8'; x.lineWidth = 1.5; x.beginPath(); x.moveTo(-6, -1.6); x.quadraticCurveTo(0, -4, 6, -1.8); x.stroke();
+      x.strokeStyle = '#4C1B62'; x.lineWidth = 1.4; x.beginPath(); x.moveTo(1.5, -5.4); x.lineTo(-1.5, 5.4); x.stroke();
+      x.restore();
+    };
+    const step = 12.5, inset = RW / 2 - 0.5;
+    for (let xx = 14; xx <= AW - 14; xx += step) { bump(xx, inset, 0.9); bump(xx, AH - inset, 0.9); }
+    for (let yy = 14; yy <= AH - 14; yy += step) { bump(inset, yy, 0.9 + Math.PI / 2); bump(AW - inset, yy, 0.9 + Math.PI / 2); }
+    // 2) warp the plan into the trapezoid: one row at a time, each row scaled to the width of the cake at that depth
+    const Wb = Math.round(WB * K), Hb = Math.round(CAKE_H * K); art = mkc(Wb, Hb); const y2 = art.getContext('2d');
+    for (let j = 0; j < Hb; j++) { const v = (j + 0.5) / Hb, w = wAt(v) * K; y2.drawImage(flat, 0, v * AH * K - 0.75, AW * K, 1.5, (Wb - w) / 2, j, w, 1.25); }
   }
   function buildBg() {
     bgc = mkc(Math.max(2, W), Math.max(2, H)); const x = bgc.getContext('2d');
@@ -96,51 +152,57 @@ export default function create(shared) {
   function drawCake(ctx, t) {
     const dx = cakeDx(t), bob = dx !== 0 ? Math.sin(t * 9) * 1.5 : 0;
     ctx.save(); ctx.translate(dx, bob);
-    // white board
-    ctx.fillStyle = '#E4DDEE'; ctx.fillRect(CX0 - 44, CY0 - 36 + THICK + 4, 728, 22); ctx.fillStyle = '#FFFFFF'; ctx.fillRect(CX0 - 44, CY0 - 36, 728, THICK + 30 + 160 - 4 - 0 + 0 - 0 - 0);
-    ctx.fillStyle = 'rgba(92,36,131,.10)'; ctx.fillRect(CX0 - 44, CY0 + 160 + THICK + 8, 728, 12);
-    // remaining cells
+    const poly = (pts) => { ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath(); };
+    // white board under the cake (trapezoid like the cake, a little larger), with a lip and a soft shadow on the table
+    const bT = Y0 - 14, bB = Y0 + CAKE_H + THICK + 12, bwT = WT + 30, bwB = WB + 36;
+    ctx.fillStyle = 'rgba(60,30,90,.16)'; poly([[CX - bwT / 2 - 4, bT + 6], [CX + bwT / 2 + 4, bT + 6], [CX + bwB / 2 + 8, bB + 8], [CX - bwB / 2 - 8, bB + 8]]); ctx.fill();
+    ctx.fillStyle = '#CDC4DB'; poly([[CX - bwB / 2, bB - 1], [CX + bwB / 2, bB - 1], [CX + bwB / 2, bB + 6], [CX - bwB / 2, bB + 6]]); ctx.fill();
+    ctx.fillStyle = '#FFFFFF'; poly([[CX - bwT / 2, bT], [CX + bwT / 2, bT], [CX + bwB / 2, bB], [CX - bwB / 2, bB]]); ctx.fill();
+    // remaining cells of the top (warped bitmap clipped by trapezoid cells)
     ctx.save(); ctx.beginPath();
-    for (let c = 0; c < COLS; c++) for (let r = 0; r < ROWS; r++) if (!removed(c, r, t)) ctx.rect(CX0 + c * CW, CY0 + r * CH, CW + 0.6, CH + 0.6);
-    ctx.clip(); ctx.drawImage(art, CX0, CY0, 640, 160); ctx.restore();
-    // front faces
+    for (let c = 0; c < COLS; c++) for (let r = 0; r < ROWS; r++) if (!removed(c, r, t)) {
+      const a = cellP(c / COLS, r / ROWS), b = cellP((c + 1) / COLS, r / ROWS), d = cellP((c + 1) / COLS, (r + 1) / ROWS), e = cellP(c / COLS, (r + 1) / ROWS);
+      ctx.moveTo(a[0] - 0.4, a[1] - 0.4); ctx.lineTo(b[0] + 0.4, b[1] - 0.4); ctx.lineTo(d[0] + 0.4, d[1] + 0.4); ctx.lineTo(e[0] - 0.4, e[1] + 0.4); ctx.closePath();
+    }
+    ctx.clip(); ctx.drawImage(art, CX - WB / 2, Y0, WB, CAKE_H); ctx.restore();
+    // front faces: dark purple side with the piping at the base; sponge where slices were taken
     for (let c = 0; c < COLS; c++) {
       let r = ROWS - 1; while (r >= 0 && removed(c, r, t)) r--;
       if (r < 0) continue;
-      const y = CY0 + (r + 1) * CH, x0 = CX0 + c * CW;
-      if (r === ROWS - 1) { ctx.fillStyle = '#5A2477'; ctx.fillRect(x0, y, CW + 0.6, THICK); ctx.fillStyle = '#7A3A92'; ctx.fillRect(x0, y, CW + 0.6, 9); ctx.fillStyle = '#3F1658'; ctx.fillRect(x0, y + THICK - 7, CW + 0.6, 7); }
-      else { ctx.fillStyle = '#EBD6A6'; ctx.fillRect(x0, y, CW + 0.6, THICK); ctx.fillStyle = '#C79AD2'; ctx.fillRect(x0, y + 17, CW + 0.6, 5); ctx.fillStyle = '#7A3A92'; ctx.fillRect(x0, y, CW + 0.6, 6); }
+      const v1 = (r + 1) / ROWS, A = cellP(c / COLS, v1), B = cellP((c + 1) / COLS, v1), w = B[0] - A[0];
+      if (r === ROWS - 1) {
+        ctx.fillStyle = '#5A2477'; poly([[A[0], A[1]], [B[0] + 0.5, B[1]], [B[0] + 0.5, B[1] + THICK], [A[0], A[1] + THICK]]); ctx.fill();
+        ctx.fillStyle = '#7A3A92'; ctx.fillRect(A[0], A[1], w + 0.5, 6);
+        ctx.fillStyle = '#34114A'; ctx.fillRect(A[0], A[1] + THICK - 7, w + 0.5, 7);
+        for (let xx = 5; xx < w; xx += 9) { ctx.beginPath(); ctx.arc(A[0] + xx, A[1] + THICK - 6, 4.6, 0, TAU); ctx.fill(); }
+      } else {
+        ctx.fillStyle = '#EBD6A6'; poly([[A[0], A[1]], [B[0] + 0.5, B[1]], [B[0] + 0.5, B[1] + THICK], [A[0], A[1] + THICK]]); ctx.fill();
+        ctx.fillStyle = '#C79AD2'; ctx.fillRect(A[0], A[1] + 14, w + 0.5, 4); ctx.fillStyle = '#7A3A92'; ctx.fillRect(A[0], A[1], w + 0.5, 5);
+      }
     }
-    // exposed cut edges at the left of removed cells (sponge side), only a thin line
+    // exposed cut edges at the left of removed cells (thin light line)
     ctx.fillStyle = 'rgba(255,255,255,.35)';
-    for (let k = 0; k < ORDER.length; k++) { const c = ORDER[k][0], r = ORDER[k][1]; if (!removed(c, r, t) || c === 0 || removed(c - 1, r, t)) continue; ctx.fillRect(CX0 + c * CW - 2, CY0 + r * CH, 2, CH); }
-    // sparkle (candle-less): slow twinkles on the 30 and the rope, 0.4 Hz each
-    if (t > 2.6 && t < 36) for (let i = 0; i < 6; i++) {
-      const a = Math.pow(Math.max(0, Math.sin(TAU * (t / 2.5 + hs(i) * 3))), 3) * sm(2.6, 3.6, t) * (1 - sm(33, 36, t));
-      if (a < 0.02) continue;
-      const sx = CX0 + 200 + hs(i + 3) * 340, sy = CY0 + 20 + hs(i + 9) * 110, r = 11 * a + 3;
-      if (removed(Math.min(COLS - 1, Math.floor((sx - CX0) / CW)), Math.min(ROWS - 1, Math.floor((sy - CY0) / CH)), t)) continue;
-      ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.moveTo(sx, sy - r * 2); ctx.lineTo(sx + r * 0.4, sy - r * 0.4); ctx.lineTo(sx + r * 2, sy); ctx.lineTo(sx + r * 0.4, sy + r * 0.4); ctx.lineTo(sx, sy + r * 2); ctx.lineTo(sx - r * 0.4, sy + r * 0.4); ctx.lineTo(sx - r * 2, sy); ctx.lineTo(sx - r * 0.4, sy - r * 0.4); ctx.closePath(); ctx.fill(); ctx.restore();
-    }
+    for (let k = 0; k < ORDER.length; k++) { const c = ORDER[k][0], r = ORDER[k][1]; if (!removed(c, r, t) || c === 0 || removed(c - 1, r, t)) continue; const a = cellP(c / COLS, r / ROWS); ctx.fillRect(a[0] - 2, a[1], 2, CH); }
     ctx.restore();
   }
   function plates(ctx, t) {
     for (let p = 0; p < 7; p++) {
-      const x = PX[p], y = 592;
+      if (!serve[p].length) continue;
+      const [x, y] = PLATE[p];
       ctx.fillStyle = 'rgba(40,10,60,.18)'; ctx.beginPath(); ctx.ellipse(x + 3, y + 6, 66, 17, 0, 0, TAU); ctx.fill();
       ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.ellipse(x, y, 64, 16, 0, 0, TAU); ctx.fill();
       ctx.fillStyle = '#E8E1F0'; ctx.beginPath(); ctx.ellipse(x, y, 42, 9, 0, 0, TAU); ctx.fill();
       const s = serve[p]; let k = -1; for (let i = 0; i < s.length; i++) if (t >= s[i]) k = i;
       if (k < 0) continue;
       const end = k + 1 < s.length ? s[k + 1] : 38.4, f = Math.min(1, Math.max(0, (t - s[k] - 0.7) / (end - s[k] - 1.2)));
-      slab(ctx, x, y - 5, 0.55 * (1 - 0.7 * f), 1 - sm(38.6, 39.6, t));
+      slab(ctx, x, y - 5, 0.5 * (1 - 0.7 * f), 1 - sm(38.6, 39.6, t));
     }
   }
   function eventDraw(ctx, t) {
     for (let k = 0; k < ORDER.length; k++) {
       const t0 = EV0 + k * EV_DT, u = (t - t0) / EV_D;
       if (u < 0 || u > 1) continue;
-      const c = ORDER[k][0], r = ORDER[k][1], cx = CX0 + (c + 0.5) * CW, cy = CY0 + (r + 0.5) * CH + 6, px = PX[WHO[k]], py = 575;
+      const c = ORDER[k][0], r = ORDER[k][1], cc = cellP((c + 0.5) / COLS, (r + 0.5) / ROWS), cx = cc[0], cy = cc[1] + 6, px = PLATE[WHO[k]][0], py = PLATE[WHO[k]][1] - 17;
       let x, y, carry = false;
       if (u < 0.18) { const e = sm(0, 0.18, u); x = lerp(cx + 280, cx, e); y = lerp(cy - 440, cy - 10, e); }
       else if (u < 0.3) { x = cx; y = cy - 10 + 14 * sm(0.18, 0.3, u); }
@@ -152,7 +214,7 @@ export default function create(shared) {
       ctx.strokeStyle = '#7A4A2B'; ctx.lineWidth = 12; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(50, -6); ctx.lineTo(430, -300); ctx.stroke();
       ctx.fillStyle = '#C9CED6'; ctx.strokeStyle = '#8A93A0'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-62, 0); ctx.lineTo(62, 0); ctx.lineTo(70, -10); ctx.lineTo(48, -12); ctx.lineTo(-62, -9); ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.restore();
-      if (carry || (u >= 0.8 && u < 0.88)) slab(ctx, x, y - 9, lerp(1, 0.55, sm(0.3, 0.8, u)), 1);
+      if (carry || (u >= 0.8 && u < 0.88)) slab(ctx, x, y - 9, lerp(0.62, 0.5, sm(0.3, 0.8, u)), 1);
       // cut flash + crumbs
       if (u >= 0.18 && u < 0.5) {
         const a = Math.min(1, (u - 0.18) / 0.12) * (1 - sm(0.3, 0.5, u));
@@ -212,17 +274,17 @@ export default function create(shared) {
       ctx.drawImage(bgc, 0, 0, W, H);
       ctx.save(); ctx.translate(OX, OY); ctx.scale(S, S);
       garland(ctx, t);
-      ctx.fillStyle = '#FFFFFF'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `900 74px ${FONT}`;
-      ctx.shadowColor = 'rgba(30,5,60,.55)'; ctx.shadowBlur = 14; ctx.shadowOffsetY = 4; ctx.fillText('Azercell 30 il', 800, 112); ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
       // table: extends over the whole canvas width and down to the bottom edge
       const tx0 = -OX / S - 50, tx1 = (W - OX) / S + 50, ty1 = (H - OY) / S + 50;
       const tg = ctx.createLinearGradient(0, TABLE, 0, TABLE + 340); tg.addColorStop(0, '#F6F1FA'); tg.addColorStop(1, '#DCD2E8');
       ctx.fillStyle = tg; ctx.fillRect(tx0, TABLE, tx1 - tx0, ty1 - TABLE); ctx.fillStyle = '#CBBEDC'; ctx.fillRect(tx0, TABLE, tx1 - tx0, 6);
       for (let p = 0; p < 7; p++) { const e = env(p, t), bp = fr(t * BN[p] / T + PHASE[p]); drawPerson(ctx, PEOPLE[p], PX[p], 612, 0.98, t, e > 0.02 ? bp : 0); }
-      plates(ctx, t); drawCake(ctx, t);
+      drawCake(ctx, t); plates(ctx, t);
       eventDraw(ctx, t); fx(ctx, t);
       ctx.restore();
+      // v3.3.9: the same "30 il səninlə başlayır" lettering as anniv30 (vector, logo30.js), drawn in device px above the table
+      brand.size(340 * S); brand.draw(ctx, OX + 800 * S, OY + 135 * S, { p: 1, alpha: 1, pulse: 0.5 + 0.5 * Math.sin(TAU * t / 5), shine: ((t % 10) - 3) / 2.5 });
     },
-    dispose() { art = null; bgc = null; },
+    dispose() { art = null; bgc = null; brand.free(); },
   };
 }

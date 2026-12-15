@@ -12,6 +12,7 @@ import { THEME } from './theme.js';
 import { ambient, ambientEnabled, createAmbient } from './ambient.js';
 import { createCameraMode, LABEL as CAM_LABEL } from './camera_mode.js';
 import { createHold } from './hold_mode.js';
+import { createNav } from './nav_slides.js';
 import { initFeatures, onFrame as featuresOnFrame, onBefore as featuresOnBefore } from './features.js';   // v3.3 hook points
 import './glow.js'; import './gesture.js';   // v3.3 C: features register themselves (flags: baldGlow, gesture)
 import './features/index.js';                                                // v3.3 F: registers faceswap and smokeSanta
@@ -689,7 +690,7 @@ function tick(now) {
   document.body.classList.toggle('idle', idle);
   idleA += ((idle ? 1 : 0) - idleA) * Math.min(1, dt * (idle ? 3 : 9)); // back to the camera within ~0.4 s
   const ffs = FORCE_IDLE && !stageOn() ? [] : tracker.faceFrames(now, layout, state.mirror, 1, level);
-  hold.frame();
+  hold.frame(); nav.frame();
   renderFrame(now, dt, ffs, raw * 1000);
   hudAvoid(now, ffs);
   if (aonOn) { const kk = canvas.clientWidth / Math.max(1, W); aonFaces = ffs.map((f) => { const b = f.box, q = f.bb || [b.x, b.y, b.x + b.w, b.y + b.h]; return { x0: Math.min(q[0], b.x) * kk, y0: Math.min(q[1], b.y) * kk, x1: Math.max(q[2], b.x + b.w) * kk, y1: Math.max(q[3], b.y + b.h) * kk }; }); }
@@ -824,6 +825,11 @@ swapSync();
 const hold = createHold({ getScenes: () => scenes, button: $('holdBtn'), onChange: (on) => toast(on ? 'Slayd saxlanıldı' : 'Rotasiya davam edir') });
 $('holdBtn').addEventListener('click', hold.toggle);
 window.__nycamHold = hold;
+// v3.3.10: previous / next slide (buttons #prevBtn / #nextBtn, keys Left / Right), also while hold is on
+const nav = createNav({ getScenes: () => scenes, hold, advance: () => (FLAGS.faceSwap ? swapAdvance() : scenes.next()), canNav: () => state.running && !aonOn });
+$('prevBtn').addEventListener('click', () => nav.back());
+$('nextBtn').addEventListener('click', () => nav.forward());
+window.__nycamNav = nav;
 window.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
   const c = e.code;
@@ -832,6 +838,7 @@ window.addEventListener('keydown', (e) => {
   else if (c === 'KeyE') toggleElf();
   else if (c === 'KeyK') toggleAon();
   else if (c === 'KeyL') hold.toggle();
+  else if (c === 'ArrowLeft' || c === 'ArrowRight') { if (/^(INPUT|SELECT|TEXTAREA)$/.test((e.target && e.target.tagName) || '')) return; if (c === 'ArrowLeft') nav.back(); else nav.forward(); }
   else if (c === 'KeyW') toggleSwap();   // v3.3 F
   else if (c === 'KeyD' && !KIOSK) { DEBUG = !DEBUG; renderBootLog(); }
   else if (c === 'KeyV') cycleCamera();

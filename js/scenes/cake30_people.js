@@ -102,8 +102,8 @@ function face(c, p, t, eat) {
     c.fillStyle = p.hair; c.beginPath(); c.moveTo(-54, -214); c.quadraticCurveTo(-58, -140, 0, -138); c.quadraticCurveTo(58, -140, 54, -214);
     c.quadraticCurveTo(46, -188, 28, -184); c.quadraticCurveTo(0, -192, -28, -184); c.quadraticCurveTo(-46, -188, -54, -214); c.fill();
   } else if (p.beard === 1) {
-    c.fillStyle = 'rgba(40,34,40,0.32)'; c.beginPath(); c.moveTo(-52, -206); c.quadraticCurveTo(-54, -150, 0, -150); c.quadraticCurveTo(54, -150, 52, -206);
-    c.quadraticCurveTo(44, -186, 26, -184); c.quadraticCurveTo(0, -190, -26, -184); c.quadraticCurveTo(-44, -186, -52, -206); c.fill();
+    c.fillStyle = '#F4F4F6'; c.strokeStyle = 'rgba(120,110,120,0.55)'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(-52, -206); c.quadraticCurveTo(-54, -150, 0, -150); c.quadraticCurveTo(54, -150, 52, -206);
+    c.quadraticCurveTo(44, -186, 26, -184); c.quadraticCurveTo(0, -190, -26, -184); c.quadraticCurveTo(-44, -186, -52, -206); c.fill(); c.stroke();   // white beard (v3.3.10)
   }
   // mouth
   const my = -176, mw = 15 + 5 * smile;

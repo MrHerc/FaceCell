@@ -250,6 +250,19 @@ body:not(.running) .hold-btn{display:none}
 body.nocursor .hold-btn:not([aria-pressed="true"]){opacity:0;pointer-events:none}
 body.aon-side-left .hold-btn{left:auto;right:calc(var(--az-unit) * .5)}
 .hold-btn:hover,.hold-btn:focus-visible{opacity:1!important}
+/* v3.3.10 previous / next slide: two round buttons side by side in the slot above the hold button (same size and style) */
+.nav-btn{position:fixed;left:calc(var(--az-unit) * .5);top:calc(50% - var(--edge-btn) * 4);transform:translateY(-50%);z-index:30;width:var(--edge-btn);height:var(--edge-btn);padding:0;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--az-primary);border:var(--az-line);background:var(--az-white);opacity:.85;
+  transition:opacity .3s var(--az-ease),background-color .12s var(--az-ease),color .12s var(--az-ease)}
+.nav-btn.nav-next{left:calc(var(--az-unit) * .5 + var(--edge-btn) * 4 / 3)}
+.nav-btn svg{width:calc(var(--edge-btn) * .58);height:calc(var(--edge-btn) * .58);display:block}
+.nav-btn:active{background:var(--az-primary);color:var(--az-white)}
+@media (orientation:portrait),(max-width:700px){.nav-btn{top:calc(30% - var(--edge-btn) * 4)}}
+body:not(.running) .nav-btn{display:none}
+body.nocursor .nav-btn{opacity:0;pointer-events:none}
+body.aon-side-left .nav-btn{left:auto;right:calc(var(--az-unit) * .5 + var(--edge-btn) * 4 / 3)}
+body.aon-side-left .nav-btn.nav-next{right:calc(var(--az-unit) * .5)}
+.nav-btn:hover,.nav-btn:focus-visible{opacity:1!important}
 #aonStage{position:fixed;display:none;z-index:3;overflow:hidden;pointer-events:none;background:var(--az-silver);border-radius:var(--az-r);box-shadow:0 0 0 1px var(--az-tint-40)}
 #aonStage canvas{position:absolute;left:0;top:0;display:block}
 /* ==/AON== */
