@@ -110,6 +110,7 @@ const rgba = (c, a) => 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')';
 export default function create(shared) {
   const rand = mulberry32(3030);
   let W = 0, H = 0, S = 1, built = false, st = 0, gen = 0, tt = 0;
+  let tagFs = 40, tagY = 0;
   let cx = 0, cy = 0, lw = 0, lh = 0, gapHalf = 0, gL = 0, gR = 0, ov = 0, closedL = 0, closedR = 0;
   let bg = null, pL = null, pR = null, hL = null, hR = null, top = null, logo = null;
   let sGlow = null, sDot = null, sStar = null, sCone = null, sBokeh = null, sPool = null;
@@ -123,9 +124,12 @@ export default function create(shared) {
   function layout() {
     const lwN = 560 * S, lhN = lwN / logoAspect, box = safeBox(W, H, lwN * 1.3, lhN * 1.5);
     lw = Math.round(Math.min(lwN, box.w * 0.7, W * 0.74)); lh = Math.round(lw / logoAspect);
-    cx = W / 2; cy = H * 0.5;
+    // v3.3.7: reserve a band under the logo for the animated tagline (logo only scaled uniformly, never altered)
+    if (lh > H * 0.72) { lh = Math.round(H * 0.72); lw = Math.round(lh * logoAspect); }
+    cx = W / 2; cy = H * 0.45;
     if (box.cut === 1 && cx + lw * 0.62 > box.w) cx = Math.max(lw * 0.62, box.w - lw * 0.62);
     if (box.cut === 2 && cy + lh * 0.75 > box.h) cy = Math.max(lh * 0.75, box.h - lh * 0.75);
+    tagFs = Math.max(18, Math.min(W * 0.075, H * 0.065)); tagY = Math.min(H - tagFs * 0.9, cy + lh / 2 + tagFs * 1.05);
     ov = Math.round(W * 0.02);
     gapHalf = Math.min(Math.max(lw * 0.78, W * 0.26), W * 0.4);
     closedL = cx + ov; closedR = W - cx + ov;
@@ -316,6 +320,22 @@ export default function create(shared) {
       ctx.globalCompositeOperation = 'source-over';
       // logo, unmodified: alpha and a uniform 4 % settle only
       if (logo && rv > 0.003) { const k = 0.96 + 0.04 * rv; ctx.globalAlpha = rv; ctx.drawImage(logo, cx - lw * k / 2, cy - lh * k / 2, lw * k, lh * k); ctx.globalAlpha = 1; }
+      // tagline "30 səninlə başlayır": word by word slide-up + fade, glow sweep, then a gentle shimmer (all periods divide 40 s)
+      if (rv > 0.003 && t > 7) {
+        const words = ['30', 'səninlə', 'başlayır'], fs = tagFs, gap = fs * 0.34;
+        ctx.font = '800 ' + fs.toFixed(1) + 'px "Segoe UI", "Helvetica Neue", Arial, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+        const ws = words.map((s) => ctx.measureText(s).width), tw = ws.reduce((a, b) => a + b, 0) + gap * 2;
+        let x = cx - tw / 2; const out = 1 - sm(33, 36, t), sweep = sm(10.5, 13, t) * (1 - sm(13, 15.5, t)), shim = 0.5 + 0.5 * Math.sin(TAU * t / 5);
+        ctx.shadowColor = 'rgba(255,214,120,' + (0.35 + 0.25 * shim).toFixed(2) + ')'; ctx.shadowBlur = fs * 0.35;
+        for (let i = 0; i < 3; i++) {
+          const e = sm(7.2 + i * 0.6, 8.2 + i * 0.6, t), y = tagY + (1 - e) * fs * 0.6;
+          const g = ctx.createLinearGradient(x, 0, x + ws[i], 0);
+          const sp = fr(t / 40 * 4 + i * 0.0) , hi = Math.min(1, sweep * 1.2 + 0.0);
+          g.addColorStop(0, '#FFFFFF'); g.addColorStop(0.5, mix(GOLD, '#FFFFFF', 0.25 * shim + 0.2 * hi)); g.addColorStop(1, GOLD); void sp;
+          ctx.globalAlpha = e * out; ctx.fillStyle = i === 0 ? GOLD : g; ctx.fillText(words[i], x, y); x += ws[i] + gap;
+        }
+        ctx.shadowBlur = 0; ctx.shadowColor = 'transparent'; ctx.globalAlpha = 1;
+      }
       // curtains
       const wl = lerp(closedL, gL, o), wr = lerp(closedR, gR, o), fl = Math.sin(TAU * t / 20), H4 = H;
       ctx.drawImage(pL, 0, 0, wl, H4); ctx.drawImage(pR, W - wr, 0, wr, H4);

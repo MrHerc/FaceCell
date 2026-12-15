@@ -3,6 +3,7 @@
 import { TAU, mk, g2, freeCanvas, vgrad, paintStars, pine, glowSprite, dotSprite, wave } from './util.js';
 import { C, bt, bta, btr } from './brand.js';
 import { cityBlocks, drawCity, drawReflection, garlands, drawWalker } from './torch_parts.js';
+import { drawHero } from './torch_hero.js';
 
 const NW = 6, T = 36;            // walkers per path, seconds for one walk (arrival every T / (2 * NW) = 3 s)
 
@@ -218,6 +219,7 @@ export default function create(shared) {
         ctx.globalAlpha = 0.12 + 0.1 * (0.5 + 0.5 * Math.sin(t * 1.7 + i * 1.9)); ctx.fillStyle = C.hlYellow;
         ctx.fillRect(W * 0.5 + sp * 5 - wd / 2 + Math.sin(t * 0.9 + i) * 8 * S, y, wd, 1.6 * S);
       }
+      drawHero(ctx, t, W, H, S, flick, { w: sprW, f: sprF, b: sprB });
       for (let i = 0; i < NL; i++) {
         const q = (i * 0.37 + t / T) % 1, a = Math.min(1, q / 0.12, (1 - q) / 0.2) * 0.5;
         const lx = W * (i + 0.5) / NL + Math.sin(t * 0.5 + i * 2) * 14 * S, ly = H * (0.56 - 0.46 * q), d = (16 + 6 * (i % 3)) * S;

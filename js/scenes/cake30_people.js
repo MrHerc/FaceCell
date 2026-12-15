@@ -9,9 +9,9 @@ export const PEOPLE = [
   { id: 'p1', seed: 1, skin: '#E2B58C', hair: '#0F0C12', hs: 0, beard: 1, mus: 0, gl: 0, outfit: 'jacket', c1: '#9CCBEF', c2: '#F2F6FA', brow: 1.0 },
   { id: 'p2', seed: 2, skin: '#D9A57A', hair: '#0F0C12', hs: 0, beard: 2, mus: 0, gl: 0, outfit: 'shirt', c1: '#7A4B30', c2: '#5E3822', brow: 1.3, wide: 1.08 },
   { id: 'p3', seed: 3, skin: '#E6BC94', hair: '#14101A', hs: 4, beard: 0, mus: 0, gl: 1, outfit: 'sweater', c1: '#3E7D6B', c2: '#2E5F51', brow: 1.0 },
-  { id: 'p4', seed: 4, skin: '#E8BE98', hair: '#0F0C12', hs: 2, beard: 0, mus: 0, gl: 0, outfit: 'blouse', c1: '#C94F7C', c2: '#F6E3EA', brow: 0.8, fem: 1 },
+  { id: 'p4', seed: 4, skin: '#E8BE98', hair: '#0F0C12', hs: 1, beard: 0, mus: 0, gl: 0, outfit: 'shirt', c1: '#4A6FA5', c2: '#E8EEF7', brow: 1.2 },
   { id: 'p5', seed: 5, skin: '#DCAA80', hair: '#18141A', hs: 1, beard: 0, mus: 0, gl: 0, outfit: 'suit', c1: '#2B3447', c2: '#FFFFFF', tie: '#A8323E', brow: 1.1 },
-  { id: 'p6', seed: 6, skin: '#E4B78F', hair: '#0F0C12', hs: 3, beard: 0, mus: 0, gl: 0, outfit: 'sweater', c1: '#E0A63A', c2: '#B9852A', brow: 0.8, fem: 1 },
+  { id: 'p6', seed: 6, skin: '#E4B78F', hair: '#0F0C12', hs: 4, beard: 0, mus: 0, gl: 0, outfit: 'sweater', c1: '#E0A63A', c2: '#B9852A', brow: 1.1 },
   { id: 'p7', seed: 7, skin: '#DDAE84', hair: '#0F0C12', hs: 1, beard: 0, mus: 1, gl: 0, outfit: 'bw', c1: '#17141C', c2: '#F8F8F8', brow: 1.2 },
 ];
 
@@ -116,12 +116,16 @@ function face(c, p, t, eat) {
   }
   // handlebar moustache
   if (p.mus) {
-    c.fillStyle = p.hair; c.strokeStyle = p.hair; c.lineCap = 'round';
-    c.beginPath(); c.moveTo(0, -190); c.quadraticCurveTo(-18, -200, -34, -190); c.quadraticCurveTo(-52, -180, -50, -200);
-    c.quadraticCurveTo(-60, -214, -46, -214); c.quadraticCurveTo(-42, -204, -36, -204); c.quadraticCurveTo(-18, -188, 0, -180);
-    c.quadraticCurveTo(18, -188, 36, -204); c.quadraticCurveTo(42, -204, 46, -214); c.quadraticCurveTo(60, -214, 50, -200);
-    c.quadraticCurveTo(52, -180, 34, -190); c.quadraticCurveTo(18, -200, 0, -190); c.closePath(); c.fill();
-    c.lineWidth = 4; c.beginPath(); c.arc(-47, -208, 8, 0.4, 4.6); c.stroke(); c.beginPath(); c.arc(47, -208, 8, -1.5, 2.8); c.stroke();
+    // thick bushy strokes with round ends, tips curled upward
+    c.fillStyle = p.hair; c.strokeStyle = p.hair; c.lineCap = 'round'; c.lineJoin = 'round';
+    for (const sx of [-1, 1]) {
+      c.lineWidth = 16; c.beginPath(); c.moveTo(0, -187); c.bezierCurveTo(sx * 16, -192, sx * 32, -188, sx * 44, -190); c.stroke();
+      c.lineWidth = 11; c.beginPath(); c.moveTo(sx * 40, -190); c.bezierCurveTo(sx * 56, -192, sx * 64, -200, sx * 62, -212);
+      c.bezierCurveTo(sx * 60, -220, sx * 52, -220, sx * 52, -213); c.stroke();
+      c.lineWidth = 9; c.beginPath(); c.moveTo(sx * 4, -180); c.bezierCurveTo(sx * 18, -183, sx * 30, -180, sx * 42, -184); c.stroke();
+      c.beginPath(); c.arc(sx * 52, -213, 5.5, 0, TAU); c.fill();
+    }
+    c.beginPath(); c.ellipse(0, -186, 14, 9, 0, 0, TAU); c.fill();
   }
   // eyes
   for (const sx of [-1, 1]) {
